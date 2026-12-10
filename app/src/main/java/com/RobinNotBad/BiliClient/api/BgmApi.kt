@@ -20,8 +20,14 @@ import java.net.URLEncoder
  */
 object BgmApi {
 
-    /** bgm.tv API v0 根地址。 */
-    private const val BASE = "https://api.bgm.tv"
+    /**
+     * bgm.tv API 根地址列表，按顺序尝试。
+     *
+     * 官方 `api.bgm.tv` 在部分网络下被 DNS 污染 / 连不上（实测解析到 Facebook 的 IP、TLS 被重置），
+     * 所以默认走社区维护的反代 `bgmapi.anibt.net`（返回的封面也已被它改写成 `bgmimg.anibt.net` 反代），
+     * 反代失败再退官方地址。反代来源：bangumi.tv 社区自建，见 https://bangumi.tv/group/topic/462407
+     */
+    private val BASES = listOf("https://bgmapi.anibt.net", "https://api.bgm.tv")
 
     /** 每页搜索条数（bgm.tv 上限 25）。 */
     private const val SEARCH_LIMIT = 20
@@ -31,11 +37,65 @@ object BgmApi {
 
     // ------------------------------------------------------------------ 搜索
 
-    /** 按关键词搜番剧（type=2 固定为动画）。 */
+    /**
+     * 逐个根地址尝试 GET；全部失败才抛异常（保留最后一次的失败原因）。
+     */
+    private fun getJson(path: String, headers: Map<String, String> = emptyMap()): JSONObject {
+        var lastError: Exception? = null
+        for (base in BASES) {
+            try {
+                return AnimeNet.getJson(base + path, headers)
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        throw IOException("bgm 接口不可达", lastError)
+    }
+
+    /** 逐个根地址尝试 GET 数组；全部失败才抛异常。 */
+    private fun getJsonArray(path: String, headers: Map<String, String> = emptyMap()): JSONArray {
+        var lastError: Exception? = null
+        for (base in BASES) {
+            try {
+                return AnimeNet.getArray(base + path, headers)
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        throw IOException("bgm 接口不可达", lastError)
+    }
+
+    /** 逐个根地址尝试 POST JSON；全部失败才抛异常。 */
+    private fun postJson(path: String, body: String): JSONObject {
+        var lastError: Exception? = null
+        for (base in BASES) {
+            try {
+                return JSONObject(AnimeNet.post(base + path, body, "application/json"))
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        throw IOException("bgm 接口不可达", lastError)
+    }
+
+    /**
+     * 按关键词搜番剧（type=2 固定为动画）。
+     *
+     * 官方搜索是 **POST** `/v0/search/subjects`（body 里放 keyword + filter），不是 GET 参数。
+     */
     fun search(keyword: String, offset: Int = 0, limit: Int = SEARCH_LIMIT): SearchPage {
-        val q = URLEncoder.encode(keyword, "UTF-8")
-        val url = "$BASE/v0/search/subjects?type=2&q=$q&limit=$limit&offset=$offset"
-        return parseSearch(AnimeNet.getJson(url), limit, offset)
+        val body = JSONObject().apply {
+            put("keyword", keyword)
+            put(
+                "filter",
+                JSONObject().put("type", JSONArray().put(2))
+            )
+        }
+        return parseSearch(
+            postJson("/v0/search/subjects?limit=$limit&offset=$offset", body.toString()),
+            limit,
+            offset
+        )
     }
 
     fun parseSearch(root: JSONObject?, limit: Int, offset: Int): SearchPage {
@@ -57,15 +117,15 @@ object BgmApi {
 
     /** 拉取单个条目完整信息（评分 / 简介 / 标签 / 集数）。 */
     fun subject(id: Long): BgmSubject {
-        val subject = parseSubject(AnimeNet.getJson("$BASE/v0/subjects/$id"))
+        val subject = parseSubject(getJson("/v0/subjects/$id"))
             ?: throw IOException("bgm 条目 $id 解析失败")
         return subject
     }
 
     /** 拉取条目全部剧集（按 sort 升序返回）。 */
     fun episodes(subjectId: Long): List<BgmEpisode> {
-        val url = "$BASE/v0/episodes?subject_id=$subjectId&type=0&limit=200&offset=0"
-        return parseEpisodes(AnimeNet.getJson(url))
+        val url = "/v0/episodes?subject_id=$subjectId&type=0&limit=200&offset=0"
+        return parseEpisodes(getJson(url))
     }
 
     fun parseEpisodes(root: JSONObject?): List<BgmEpisode> {
@@ -82,7 +142,7 @@ object BgmApi {
                     name = name,
                     nameCn = e.optString("name_cn", ""),
                     sort = e.optDouble("sort", (out.size + 1).toDouble()),
-                    airDate = e.optString("air_date", ""),
+                    airDate = e.optString("airdate", e.optString("air_date", "")),
                 )
             )
         }
@@ -93,14 +153,7 @@ object BgmApi {
     // ------------------------------------------------------------------ 时间表
 
     /** 本周放送时间表（含当天条目的评分/封面）。 */
-    fun calendar(): List<BgmCalendarDay> = parseCalendar(AnimeNet.getJson("$BASE/calendar"))
-
-    fun parseCalendar(root: JSONObject?): List<BgmCalendarDay> {
-        if (root == null) throw IOException("bgm 时间表返回为空")
-        // /calendar 返回的是 JSON 数组，但 getJson 已包成 JSONObject，这里兼容两种入口：
-        // 直接解析时若传入的是数组，用 optJSONArray 处理不了，因此改为在调用侧传数组。
-        throw IOException("日历解析需数组入口")
-    }
+    fun calendar(): List<BgmCalendarDay> = parseCalendarArray(getJsonArray("/calendar"))
 
     /** [root] 应为 `JSONArray`（/calendar 返回数组，单独走数组解析）。 */
     fun parseCalendarArray(root: JSONArray?): List<BgmCalendarDay> {

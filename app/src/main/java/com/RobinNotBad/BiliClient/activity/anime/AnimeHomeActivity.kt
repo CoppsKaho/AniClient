@@ -38,6 +38,9 @@ class AnimeHomeActivity : InstanceActivity() {
             findViewById<TextView>(R.id.btn_rules).setOnClickListener {
                 startActivity(Intent(this, AnimeRuleActivity::class.java))
             }
+            // onResume 可能早于异步布局完成（::statusTip 未初始化 → refresh 直接 return），
+            // 所以在布局装好后再补一次，保证首屏能显示「我的追番」或空状态提示。
+            refresh()
         }
     }
 

@@ -56,6 +56,10 @@ object AnimeNet {
     fun getJson(url: String, headers: Map<String, String> = emptyMap()): JSONObject =
         JSONObject(get(url, headers))
 
+    /** GET 并解析成 [org.json.JSONArray]（如 bgm 的 /calendar 返回的是数组）。 */
+    fun getArray(url: String, headers: Map<String, String> = emptyMap()): org.json.JSONArray =
+        org.json.JSONArray(get(url, headers))
+
     /**
      * POST 正文并返回响应文本；非 2xx 抛 [IOException]。
      *

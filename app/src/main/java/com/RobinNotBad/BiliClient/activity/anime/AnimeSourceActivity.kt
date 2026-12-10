@@ -12,6 +12,7 @@ import com.RobinNotBad.BiliClient.R
 import com.RobinNotBad.BiliClient.activity.base.BaseActivity
 import com.RobinNotBad.BiliClient.activity.player.PlayerActivity
 import com.RobinNotBad.BiliClient.api.AnimeNet
+import com.RobinNotBad.BiliClient.api.BilibiliDanmakuMatcher
 import com.RobinNotBad.BiliClient.api.DanmakuSourceApi
 import com.RobinNotBad.BiliClient.api.KazumiRuleEngine
 import com.RobinNotBad.BiliClient.api.VideoSniffer
@@ -187,12 +188,20 @@ class AnimeSourceActivity : BaseActivity() {
     }
 
     /**
-     * 尝试拉弹弹play 弹幕并落成 B 站 XML 缓存文件；失败返回 null，不影响播放。
+     * 取弹幕：先试弹弹play（需要 AppId，多数公开环境会 403），失败再退回 B 站番剧弹幕 XML。
+     * 两路都失败返回 null，不影响播放。
      */
     private fun tryFetchDanmaku(rule: KazumiRule, episode: KazumiEpisode): String? {
+        val epNum = parseEpisodeNumber(episode.title)
+        val fromDandan = tryDandanDanmaku(epNum)
+        if (fromDandan != null) return fromDandan
+        return tryBilibiliDanmaku(epNum)
+    }
+
+    /** 弹弹play 弹幕：拉到后落成 B 站 XML 缓存文件。 */
+    private fun tryDandanDanmaku(epNum: Int): String? {
+        if (epNum <= 0) return null
         return try {
-            val epNum = parseEpisodeNumber(episode.title)
-            if (epNum <= 0) return null
             val candidates = DanmakuSourceApi.search(title, epNum)
             val first = candidates.firstOrNull() ?: return null
             val comments = DanmakuSourceApi.comments(first.id)
@@ -204,7 +213,19 @@ class AnimeSourceActivity : BaseActivity() {
             file.writeText(xml)
             file.absolutePath
         } catch (e: Exception) {
-            Logu.w("AnimeSource", "第三方弹幕获取失败（不影响播放）：" + e.message)
+            Logu.w("AnimeSource", "弹弹play 弹幕获取失败（不影响播放）：" + e.message)
+            null
+        }
+    }
+
+    /** B 站番剧弹幕：按标题+集号匹配到 cid，返回弹幕 XML 地址。 */
+    private fun tryBilibiliDanmaku(epNum: Int): String? {
+        return try {
+            val url = BilibiliDanmakuMatcher.findDanmakuXmlUrl(title, epNum)
+            Logu.d("AnimeSource", "B 站弹幕匹配结果：$url")
+            url
+        } catch (e: Exception) {
+            Logu.w("AnimeSource", "B 站弹幕匹配失败（不影响播放）：" + e.message)
             null
         }
     }

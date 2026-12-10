@@ -235,13 +235,7 @@ class MenuActivity : BaseActivity() {
         btnList.remove(MenuConfig.RESUME)
         if (resumeIntent != null && MenuConfig.RESUME in enabledMenu) btnList.add(0, MenuConfig.RESUME)
 
-        if (!loggedIn) {
-            btnList.add(0, "login")
-            btnList.remove("dynamic")
-            btnList.remove("message")
-            btnList.remove("myspace")
-            btnList.remove(MenuConfig.WATCH_LATER)
-        }
+        // 番剧 App 不再依赖哔哩哔哩登录：不往菜单里插「登录」项，也不隐藏（已不存在的）动态/消息/我的。
 
         val showMore = SharedPreferencesUtil.loadMenuMoreButton()
         val hidden = hiddenCandidates(enabledMenu, loggedIn)

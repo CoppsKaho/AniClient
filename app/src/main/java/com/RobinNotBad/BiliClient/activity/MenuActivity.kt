@@ -86,24 +86,7 @@ class MenuActivity : BaseActivity() {
     companion object {
         val btnNames: Map<String, Pair<String, Class<out InstanceActivity>>> = LinkedHashMap<String, Pair<String, Class<out InstanceActivity>>>().apply {
             put("recommend", Pair(UiText.of("番剧"), AnimeHomeActivity::class.java))
-            put("short_video", Pair(UiText.of("短视频"), ShortVideoPlayerActivity::class.java))
-            put("popular", Pair(UiText.of("热门"), PopularActivity::class.java))
-            // 番剧分区（推荐 / 追番 / 索引 + 动态筛选，26.11.07 新增）
-            put(MenuConfig.BANGUMI, Pair(UiText.of("番剧"), BangumiActivity::class.java))
-            // 电影分区（复用番剧页实现，只有推荐 + 索引两页签，反馈 #291）
-            put(MenuConfig.MOVIE, Pair(UiText.of("电影"), MovieActivity::class.java))
-            put("precious", Pair(UiText.of("入站必刷"), PreciousActivity::class.java))
-            put("ranking", Pair(UiText.of("全站排行榜"), RankingActivity::class.java))
-            put("hotsearch", Pair(UiText.of("热搜"), HotSearchActivity::class.java))
-            put("live", Pair(UiText.of("直播"), RecommendLiveActivity::class.java))
-            put("timeline", Pair(UiText.of("时间线"), TimelineActivity::class.java))
             put("search", Pair(UiText.of("搜索"), AnimeSearchActivity::class.java))
-            put("dynamic", Pair(UiText.of("动态"), DynamicActivity::class.java))
-            put("myspace", Pair(UiText.of("我的"), MySpaceActivity::class.java))
-            // 稍后再看（26.11.25 新增，默认关闭；「我的」里的旧入口同时保留）
-            put(MenuConfig.WATCH_LATER, Pair(UiText.of("稍后再看"), WatchLaterActivity::class.java))
-            put("message", Pair(UiText.of("消息"), MessageActivity::class.java))
-            put("local", Pair(UiText.of("缓存"), LocalListActivity::class.java))
             put("settings", Pair(UiText.of("设置"), SettingMainActivity::class.java))
         }
 

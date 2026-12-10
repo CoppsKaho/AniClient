@@ -12,9 +12,7 @@ object MenuConfig {
 
     /** 全量菜单 key，顺序即默认展示顺序（对应 MenuActivity.btnNames 的全部 key）。 */
     private val BASE_ITEMS = listOf(
-        "recommend", "short_video", "popular", BANGUMI, MOVIE, "precious", "ranking",
-        "hotsearch", "live", "timeline", "search", "dynamic",
-        "myspace", WATCH_LATER, "message", "local", "settings"
+        "recommend", "search", "settings"
     )
 
     /**
@@ -83,7 +81,7 @@ object MenuConfig {
         BASE_ITEMS + optionalItems + ACTION_ITEMS
 
     /** 固定不可隐藏的菜单项。 */
-    val FIXED_ITEMS = setOf("recommend", "search", "local", "settings")
+    val FIXED_ITEMS = setOf("recommend", "search", "settings")
 
     /** 历史上有独立显隐开关的菜单项（menu_<key> 布尔）。 */
     val SWITCHABLE_KEYS =
@@ -221,13 +219,7 @@ object MenuConfig {
     ): List<String> {
         val stored = loadStoredEnabled(readString, readBoolean, writeString, optionalItems)
         val withOptional = ensureOptionalItems(stored, optionalItems, readString, writeString)
-        val withBangumi = ensureBangumi(
-            ensureExit(withOptional, readString, writeString),
-            readString,
-            writeString
-        )
-        // 电影排在番剧之后：先补番剧再补电影，两者才都落在规范位置上
-        return ensureMovie(withBangumi, readString, writeString)
+        return ensureExit(withOptional, readString, writeString)
     }
 
     /** 可选私有菜单项 [key] 的显隐保存标记键（"1"/"0"，缺省 = 没保存过）。 */
@@ -422,7 +414,7 @@ object MenuConfig {
     const val DEFAULT_START = "recommend"
 
     /** 断网时的启动页：缓存（本地列表不依赖网络，断网也打得开）。 */
-    const val OFFLINE_START = "local"
+    const val OFFLINE_START = "recommend"
 
     /**
      * 解析启动页 key：已存值仍在已启用列表里就沿用，否则退回 [DEFAULT_START]。

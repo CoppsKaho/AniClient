@@ -68,8 +68,17 @@ object VideoSniffer {
         throw IOException("没有嗅探到视频直链（页面 ${html.length} 字节）")
     }
 
-    /** 去掉 JSON 转义的反斜杠。 */
-    private fun clean(url: String): String = url.replace("\\/", "/")
+    /**
+     * 还原 JSON 转义：`\/` → `/`，以及 `\u7b2c01\u96c6` 这类 \uXXXX 转义（集名常被整段转义，
+     * 不解码的话 URL 会带上字面量 `\u7b2c01`，CDN 直接 404）。
+     */
+    private fun clean(url: String): String {
+        var s = url.replace("\\/", "/")
+        s = Regex("""\\u([0-9a-fA-F]{4})""").replace(s) { m ->
+            m.groupValues[1].toInt(16).toChar().toString()
+        }
+        return s
+    }
 
     /** 相对地址 → 绝对地址。 */
     private fun resolveUrl(base: String, href: String): String = try {

@@ -40,6 +40,13 @@ class VideoSnifferTest {
     }
 
     @Test
+    fun unicode转义的集名被解码() {
+        // 采集站的集名常被整段 \uXXXX 转义；不解码会变成字面量 \u7b2c01，CDN 直接 404。
+        val html = """{"url":"https:\/\/cdn.example.com\/video\/\u7b2c01\u96c6\/index.m3u8"}"""
+        assertEquals("https://cdn.example.com/video/第01集/index.m3u8", VideoSniffer.findDirectUrl(html))
+    }
+
+    @Test
     fun 找不到直链返回null() {
         assertNull(VideoSniffer.findDirectUrl("<html><body>没有视频</body></html>"))
     }

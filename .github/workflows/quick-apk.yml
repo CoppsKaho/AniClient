@@ -1,0 +1,50 @@
+name: 快速出包
+
+# 只编一个通用 Debug APK（standard flavor、不拆 ABI），产物约 22MB，
+# 用来给真机快速验证，不和完整的 ci.yml（两个 flavor 全 ABI + 单测 + release）抢时间。
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - quick
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 配置 Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      - name: 赋予 gradlew 可执行权限
+        run: chmod +x gradlew
+
+      - name: 缓存 Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('**/*.gradle*', 'gradle-wrapper.properties') }}
+          restore-keys: gradle-
+
+      - name: 编译通用 Debug APK
+        run: ./gradlew :app:assembleStandardDebug -PabiSplits=false --no-configuration-cache --no-parallel --max-workers=2 --stacktrace
+
+      - name: 上传 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: anime-apk
+          path: app/build/outputs/apk/standard/debug/*.apk
+          if-no-files-found: error

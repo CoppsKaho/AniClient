@@ -90,12 +90,11 @@ class SettingMainActivity : InstanceActivity() {
     }
 
     private fun buildGroups() {
+        // 番剧 App：去掉「账号与登录」「通知设置」两个纯 B 站分组（登录已不需要，消息通知也没有来源）。
         buildPlayerGroup()
-        buildAccountGroup()
         buildUIGroup()
         buildContentGroup()
         buildBangumiGroup()
-        buildNotifyGroup()
         buildDisguiseGroup()
         buildDownloadGroup()
         buildMigrationGroup()

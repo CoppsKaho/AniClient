@@ -11,6 +11,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.RobinNotBad.BiliClient.R
 import com.RobinNotBad.BiliClient.activity.base.BaseActivity
 import com.RobinNotBad.BiliClient.activity.player.PlayerActivity
+import com.RobinNotBad.BiliClient.api.AnimeNet
 import com.RobinNotBad.BiliClient.api.DanmakuSourceApi
 import com.RobinNotBad.BiliClient.api.KazumiRuleEngine
 import com.RobinNotBad.BiliClient.api.VideoSniffer
@@ -166,6 +167,13 @@ class AnimeSourceActivity : BaseActivity() {
                     intent.putExtra("url", result.url)
                     intent.putExtra("title", episode.title)
                     intent.putExtra("danmaku", danmakuPath ?: "")
+                    // 采集站 CDN 基本都做防盗链：缺 Referer → 403 → IJK 报 -10000。
+                    // 播放器的 PlayerRequestPolicy 对「第三方片源」只认这两个 extra。
+                    intent.putExtra("third_party_referer", result.referer)
+                    intent.putExtra(
+                        "third_party_user_agent",
+                        rule.userAgent.ifBlank { AnimeNet.DEFAULT_UA }
+                    )
                     startActivity(intent)
                 }
             } catch (e: Exception) {

@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit
 object AnimeNet {
 
     /** 桌面/移动混合 UA，多数采集站与 CDN 都认这个。 */
-    private const val DEFAULT_UA =
+    const val DEFAULT_UA =
         "Mozilla/5.0 (Linux; Android 11; Pixel 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/94.0.4606.71 Mobile Safari/537.36"
 
     private val client: OkHttpClient by lazy {

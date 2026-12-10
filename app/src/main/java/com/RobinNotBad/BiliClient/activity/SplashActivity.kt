@@ -433,7 +433,10 @@ class SplashActivity : Activity() {
      */
     private fun proceedSplashFlow() {
         CenterThreadPool.run {
-            if (SharedPreferencesUtil.getBoolean(SharedPreferencesUtil.setup, false)) {
+            // 番剧 App 跳过首次「界面设置向导」：默认 setup=true，直接进启动页。
+            // 原逻辑首装会先进 SetupUIActivity，向导关掉后 App 容易停在空任务里、桌面只剩设置页；
+            // 而向导里的圆屏/字号配置对番剧页意义不大，需要的人仍可从「设置 → 界面与外观」调整。
+            if (SharedPreferencesUtil.getBoolean(SharedPreferencesUtil.setup, true)) {
                 try {
                     // 启动页：菜单设置里勾选的那一项；缺省为「推荐」。
                     // loadMenuStart 内部会纠正失效配置（选中项已被移入未启用 → 改回默认并写回）

@@ -4282,4 +4282,13 @@
     <string name="anime_play_failed">解析播放源失败：%1$s</string>
     <string name="anime_score_fmt">%1$s 分</string>
     <string name="anime_rank_fmt">No.%1$d</string>
+    <string name="anime_import_by_json">① 输入框输入 JSON</string>
+    <string name="anime_import_json_action">导入</string>
+    <string name="anime_import_by_url">② 从网络导入</string>
+    <string name="anime_import_url_hint">https://…/rule.json 或 kazumi://</string>
+    <string name="anime_import_file_action">③ 从文件导入</string>
+    <string name="anime_import_clip_action">从剪贴板导入</string>
+    <string name="anime_import_url_empty">请先输入链接</string>
+    <string name="anime_import_url_failed">网络导入失败：%1$s</string>
+    <string name="anime_import_file_failed">读取文件失败：%1$s</string>
 </resources>

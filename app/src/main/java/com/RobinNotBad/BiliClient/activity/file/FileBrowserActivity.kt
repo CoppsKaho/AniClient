@@ -514,6 +514,11 @@ class FileBrowserActivity : BaseActivity() {
             .putExtra(EXTRA_FILTER, FILTER_FONT)
             .putExtra(EXTRA_TITLE, context.getString(R.string.file_browser_pick_font_title))
 
+        /** 番剧源规则文件选择入口（任意文件，选完按 JSON 解析）。 */
+        fun pickRule(context: Context): Intent = Intent(context, FileBrowserActivity::class.java)
+            .putExtra(EXTRA_MODE, MODE_PICK)
+            .putExtra(EXTRA_TITLE, "选择番剧源规则文件")
+
         /** 媒体选择入口（给以后「导入本地媒体」这类功能留的），选中的同样是 file:// Uri。 */
         fun pickMedia(context: Context): Intent = Intent(context, FileBrowserActivity::class.java)
             .putExtra(EXTRA_MODE, MODE_PICK)

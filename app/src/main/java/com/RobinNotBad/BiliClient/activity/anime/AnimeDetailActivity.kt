@@ -3,7 +3,6 @@ package com.RobinNotBad.BiliClient.activity.anime
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Bundle
-import android.view.GestureDetector
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -39,20 +38,9 @@ class AnimeDetailActivity : BaseActivity() {
     private var episodeAdapter: EpisodeAdapter? = null
     private lateinit var episodeTip: TextView
 
-    private val swipeDetector by lazy {
-        GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onFling(e1: MotionEvent, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
-                val dx = e2.x - e1.x
-                val dy = e2.y - e1.y
-                // 右滑：手指从左往右划，横向位移明显大于纵向，且超过阈值
-                if (dx > 90f && dx > Math.abs(dy) * 1.5f) {
-                    openComments()
-                    return true
-                }
-                return false
-            }
-        })
-    }
+    /** 手指按下的坐标，用来判定右滑（不用 GestureDetector：其 onFling 在不同 SDK 的签名会让覆写不稳定）。 */
+    private var downX = 0f
+    private var downY = 0f
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -75,7 +63,18 @@ class AnimeDetailActivity : BaseActivity() {
 
             val scroll = findViewById<View>(R.id.scroll)
             scroll.setOnTouchListener { _, event ->
-                swipeDetector.onTouchEvent(event)
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = event.x
+                        downY = event.y
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        val dx = event.x - downX
+                        val dy = event.y - downY
+                        // 右滑：手指从左往右划，横向位移明显大于纵向，且超过阈值
+                        if (dx > 90f && dx > Math.abs(dy) * 1.5f) openComments()
+                    }
+                }
                 false
             }
 

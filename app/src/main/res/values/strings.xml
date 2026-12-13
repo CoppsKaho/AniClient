@@ -4303,4 +4303,40 @@
     <string name="anime_import_url_empty">请先输入链接</string>
     <string name="anime_import_url_failed">网络导入失败：%1$s</string>
     <string name="anime_import_file_failed">读取文件失败：%1$s</string>
+
+    <!-- ===== 番剧 App：Bangumi 账号 / 追番同步 / 剧集 / 吐槽 ===== -->
+    <string name="anime_page_comment">番剧吐槽</string>
+    <string name="anime_page_account">Bangumi 账号</string>
+    <string name="anime_account_entry_desc">登录后同步追番列表，状态改动会写回 Bangumi</string>
+    <string name="anime_group_title">番剧与账号</string>
+    <string name="anime_account_group_desc">番剧源管理、Bangumi 登录与追番同步</string>
+    <string name="anime_comment_loading">正在加载吐槽…</string>
+    <string name="anime_login_action">登录 Bangumi</string>
+    <string name="anime_login_page">登录 Bangumi</string>
+    <string name="anime_login_hint">用 Bangumi 账号登录（需要网络能打开 bgm.tv）</string>
+    <string name="anime_login_success">已登录 Bangumi</string>
+    <string name="anime_login_fail">没拿到 Bangumi 登录态，请重试</string>
+    <string name="anime_login_unavailable">当前环境无法打开网页登录</string>
+    <string name="anime_logout_action">退出 Bangumi 登录</string>
+    <string name="anime_logout_done">已退出 Bangumi 登录</string>
+    <string name="anime_logged_in_fmt">当前账号：%1$s（uid %2$d）</string>
+    <string name="anime_not_logged_in">未登录 Bangumi：登录后可以同步追番、把追番状态写回 Bangumi</string>
+    <string name="anime_sync_action">同步追番</string>
+    <string name="anime_sync_running">正在同步追番…</string>
+    <string name="anime_sync_done">已同步 %1$d 条追番</string>
+    <string name="anime_sync_failed">同步追番失败：%1$s</string>
+    <string name="anime_sync_need_login">先登录 Bangumi 才能同步追番</string>
+    <string name="anime_follow_push_ok">已同步到 Bangumi</string>
+    <string name="anime_follow_push_failed">写回 Bangumi 失败：%1$s</string>
+    <string name="anime_detail_episodes">剧集</string>
+    <string name="anime_detail_episodes_loading">正在加载剧集…</string>
+    <string name="anime_detail_episodes_empty">Bangumi 还没收录这部剧集</string>
+    <string name="anime_detail_episodes_failed">剧集加载失败</string>
+    <string name="anime_episode_fmt">第%1$s话</string>
+    <string name="anime_episode_source_tip">第%1$d话 · 正在按集匹配播放源…</string>
+    <string name="anime_comment_hint">右滑查看吐槽</string>
+    <string name="anime_comment_empty">还没有吐槽，欢迎去 Bangumi 网页端发第一条</string>
+    <string name="anime_comment_failed">吐槽加载失败：%1$s</string>
+    <string name="anime_comment_count">共 %1$d 条吐槽</string>
+    <string name="anime_comment_need_network">打不开 bgm.tv（可能需要联网工具/代理）</string>
 </resources>

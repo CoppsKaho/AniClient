@@ -95,6 +95,12 @@ object SettingsIndex {
             BiliTerminal.context!!.getString(R.string.anime_rules_entry_desc),
             "番剧源 播放源 规则 Kazumi 导入 采集站"
         ) { a -> a.startActivity(Intent(a, AnimeRuleActivity::class.java)) }
+        // 「Bangumi 账号」（26.12.13）：登录后同步追番、把追番状态写回 Bangumi。
+        list += Entry(
+            BiliTerminal.context!!.getString(R.string.anime_page_account),
+            BiliTerminal.context!!.getString(R.string.anime_account_entry_desc),
+            "Bangumi 账号 登录 追番 同步 收藏 吐槽"
+        ) { a -> a.startActivity(Intent(a, com.RobinNotBad.BiliClient.activity.anime.BgmAccountActivity::class.java)) }
         list += Entry(groupAccount, text(R.string.settingtext_settingmainactivity_004)) { a -> openGroup(a, "account", groupAccount) }
         list += Entry(groupUi, text(R.string.settingtext_settingmainactivity_006)) { a -> openGroup(a, "ui", groupUi) }
         list += Entry(groupContent, text(R.string.settingtext_settingmainactivity_008)) { a -> openGroup(a, "content", groupContent) }

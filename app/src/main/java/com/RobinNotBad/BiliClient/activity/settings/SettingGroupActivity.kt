@@ -17,6 +17,8 @@ import com.RobinNotBad.BiliClient.BiliTerminal
 import com.RobinNotBad.BiliClient.BuildConfig
 import com.RobinNotBad.BiliClient.R
 import com.RobinNotBad.BiliClient.activity.FeedbackActivity
+import com.RobinNotBad.BiliClient.activity.anime.AnimeRuleActivity
+import com.RobinNotBad.BiliClient.activity.anime.BgmAccountActivity
 import com.RobinNotBad.BiliClient.activity.ImagePickerActivity
 import com.RobinNotBad.BiliClient.activity.base.RefreshListActivity
 import com.RobinNotBad.BiliClient.activity.feedback.FeedbackListActivity
@@ -120,6 +122,14 @@ const val GROUP_BANGUMI = "bangumi"
  * 与清单注册（这页只有若干行「点一下解除屏蔽」，没有任何自定义交互）。
  */
 const val GROUP_RECOMMEND_BLOCK = "recommend_block"
+
+/**
+ * 「番剧与账号」分组的 group_type 取值（26.12.13）。
+ *
+ * <p>原先这一格直接跳「番剧源管理」；加了 Bangumi 登录/追番同步后一个入口放不下，
+ * 按既有约定做成 SettingGroupActivity 的一个分组，两行分别是源管理与 Bangumi 账号。
+ */
+const val GROUP_ANIME = "anime"
 
 /** 「翻译设置」分组的 group_type 取值（26.12.08）。入口在评论区设置页及设置搜索。 */
 const val GROUP_TRANSLATE = "translate"
@@ -258,6 +268,7 @@ class SettingGroupActivity : RefreshListActivity() {
             GROUP_DISGUISE -> buildDisguiseGroup()
             GROUP_FEEDBACK -> buildFeedbackGroup()
             GROUP_BANGUMI -> buildBangumiGroup()
+            GROUP_ANIME -> buildAnimeGroup()
             GROUP_RECOMMEND_BLOCK -> buildBlockedAuthorsGroup()
             GROUP_TRANSLATE -> buildTranslateGroup()
             GROUP_RECOMMEND_KEYWORDS -> buildBlockedKeywordsGroup()
@@ -1625,6 +1636,21 @@ class SettingGroupActivity : RefreshListActivity() {
      *
      * <p>切到旧 gRPC 引擎时收起 Index-Translate 专属参数并给出提示，减少手表屏上的无效干扰项。
      */
+    /** 「番剧与账号」：番剧源管理 + Bangumi 账号（登录 / 追番同步）。 */
+    private fun buildAnimeGroup() {
+        nav(
+            R.drawable.icon_setting_bangumi,
+            getString(R.string.anime_page_rules),
+            getString(R.string.anime_rules_entry_desc)
+        ) { startActivity(Intent(this, AnimeRuleActivity::class.java)) }
+
+        nav(
+            R.drawable.icon_setting_account,
+            getString(R.string.anime_page_account),
+            getString(R.string.anime_account_entry_desc)
+        ) { startActivity(Intent(this, BgmAccountActivity::class.java)) }
+    }
+
     private fun buildTranslateGroup() {
         title(getString(R.string.setting_translate_group_basic))
         listChoose(

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 番剧剧集按钮：网格里一集一个，文字由代码填（第N话）。 -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/text_episode"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_margin="3dp"
+    android:background="@drawable/background_searchhistory"
+    android:clickable="true"
+    android:ellipsize="end"
+    android:focusable="true"
+    android:gravity="center"
+    android:maxLines="1"
+    android:paddingHorizontal="4dp"
+    android:paddingVertical="7dp"
+    android:textColor="?attr/colorAccent"
+    android:textSize="@dimen/text_caption" />

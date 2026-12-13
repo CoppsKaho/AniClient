@@ -43,6 +43,9 @@ class AnimeSourceActivity : BaseActivity() {
     private var mode = Mode.RULES
 
     private var title: String = ""
+
+    /** 从详情页带过来的目标集数（1 起）；0 表示不指定，只列全部剧集。 */
+    private var targetEpisode: Int = 0
     private var rules: List<KazumiRule> = emptyList()
 
     private var currentRule: KazumiRule? = null
@@ -54,6 +57,7 @@ class AnimeSourceActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         title = intent.getStringExtra("title") ?: ""
+        targetEpisode = intent.getIntExtra("episode", 0)
         asyncInflate(R.layout.activity_anime_source) { _, _ ->
             recycler = findViewById(R.id.recyclerView)
             statusTip = findViewById(R.id.statusTip)
@@ -134,8 +138,10 @@ class AnimeSourceActivity : BaseActivity() {
                 runOnUiThread {
                     mode = Mode.EPISODES
                     val eps = ArrayList<Row>()
+                    val flat = ArrayList<KazumiEpisode>()
                     for (road in roads) {
                         for (ep in road.episodes) {
+                            flat.add(ep)
                             eps.add(Row(ep.title, road.name) { playEpisode(rule, ep) })
                         }
                     }
@@ -145,6 +151,16 @@ class AnimeSourceActivity : BaseActivity() {
                         setTip("共 ${eps.size} 集，点击播放")
                     }
                     replaceRows(eps)
+
+                    // 详情页点了某一集：源里能对上号就直接播那一集，不再让用户自己翻
+                    if (targetEpisode > 0) {
+                        val wanted = targetEpisode
+                        val matched = flat.firstOrNull { parseEpisodeNumber(it.title) == wanted }
+                        if (matched != null) {
+                            setTip(getString(R.string.anime_episode_source_tip, wanted))
+                            playEpisode(rule, matched)
+                        }
+                    }
                 }
             } catch (e: Exception) {
                 Logu.e("AnimeSource", "选集失败：" + e.message)

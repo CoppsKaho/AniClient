@@ -161,12 +161,13 @@ class SettingMainActivity : InstanceActivity() {
      * 这里点进去直接是 [com.RobinNotBad.BiliClient.activity.anime.AnimeRuleActivity]。
      */
     private fun buildAnimeGroup() {
+        // 26.12.13：番剧分组从「直接跳源管理」改成两级——源管理之外还要放 Bangumi 登录/追番同步，
+        // 一个入口塞不下，所以按其它分组的形态进 SettingGroupActivity（group_type = "anime"）。
         addGroup(
             R.drawable.icon_setting_bangumi,
-            getString(R.string.anime_page_rules),
-            getString(R.string.anime_rules_entry_desc),
-            "anime_rules",
-            AnimeRuleActivity::class.java
+            getString(R.string.anime_group_title),
+            getString(R.string.anime_account_group_desc),
+            "anime"
         )
     }
 

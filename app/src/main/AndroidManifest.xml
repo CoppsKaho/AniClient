@@ -211,6 +211,21 @@
             android:label="@string/anime_page_rules"
             android:screenOrientation="locked" />
         <activity
+            android:name=".activity.anime.AnimeCommentActivity"
+            android:exported="false"
+            android:label="@string/anime_page_comment"
+            android:screenOrientation="locked" />
+        <activity
+            android:name=".activity.anime.BgmAccountActivity"
+            android:exported="false"
+            android:label="@string/anime_page_account"
+            android:screenOrientation="locked" />
+        <activity
+            android:name=".activity.anime.BgmLoginActivity"
+            android:exported="false"
+            android:label="@string/anime_login_page"
+            android:screenOrientation="locked" />
+        <activity
             android:name=".activity.settings.SponsorActivity"
             android:exported="false"
             android:label="@string/pagename_sponsoractivity_001"

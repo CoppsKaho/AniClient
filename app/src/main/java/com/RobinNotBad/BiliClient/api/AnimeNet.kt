@@ -1,5 +1,6 @@
 package com.RobinNotBad.BiliClient.api
 
+import okhttp3.FormBody
 import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -59,6 +60,23 @@ object AnimeNet {
     /** GET 并解析成 [org.json.JSONArray]（如 bgm 的 /calendar 返回的是数组）。 */
     fun getArray(url: String, headers: Map<String, String> = emptyMap()): org.json.JSONArray =
         org.json.JSONArray(get(url, headers))
+
+    /**
+     * POST `application/x-www-form-urlencoded`（旧版 API 的收藏更新等表单接口用）。
+     */
+    fun postForm(
+        url: String,
+        form: Map<String, String>,
+        headers: Map<String, String> = emptyMap()
+    ): String {
+        val builder = FormBody.Builder()
+        for ((k, v) in form) builder.add(k, v)
+        val response = client.newCall(builder(url, headers).post(builder.build()).build()).execute()
+        response.use {
+            if (!it.isSuccessful()) throw IOException("HTTP ${it.code()} for $url")
+            return it.body()?.string() ?: ""
+        }
+    }
 
     /**
      * POST 正文并返回响应文本；非 2xx 抛 [IOException]。

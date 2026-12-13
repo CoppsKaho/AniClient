@@ -1,10 +1,14 @@
 package com.RobinNotBad.BiliClient.api
 
 import com.RobinNotBad.BiliClient.model.BgmCalendarDay
+import com.RobinNotBad.BiliClient.model.BgmComment
 import com.RobinNotBad.BiliClient.model.BgmEpisode
 import com.RobinNotBad.BiliClient.model.BgmSubject
+import com.RobinNotBad.BiliClient.model.BgmUser
+import com.RobinNotBad.BiliClient.model.FollowItem
 import org.json.JSONArray
 import org.json.JSONObject
+import org.jsoup.Jsoup
 import java.io.IOException
 import java.net.URLEncoder
 
@@ -28,6 +32,9 @@ object BgmApi {
      * 反代失败再退官方地址。反代来源：bangumi.tv 社区自建，见 https://bangumi.tv/group/topic/462407
      */
     private val BASES = listOf("https://bgmapi.anibt.net", "https://api.bgm.tv")
+
+    /** 网页站点（吐槽页、登录页）没有反代，只能直连；打不开时对应功能给出提示。 */
+    private const val SITE_BASE = "https://bgm.tv"
 
     /** 每页搜索条数（bgm.tv 上限 25）。 */
     private const val SEARCH_LIMIT = 20
@@ -236,7 +243,7 @@ object BgmApi {
             name = name,
             nameCn = nameCn,
             summary = obj.optString("summary", ""),
-            cover = cover,
+            cover = normalizeImageUrl(cover),
             score = score,
             rank = rank,
             ratingTotal = ratingTotal,
@@ -245,5 +252,188 @@ object BgmApi {
             date = obj.optString("date", ""),
             tags = tags,
         )
+    }
+
+    // ------------------------------------------------------------------ 图片地址
+
+    /**
+     * 图片地址归一：补全协议、把 `lain.bgm.tv` 换到社区图床反代 `bgmimg.anibt.net`。
+     *
+     * 反代站（bgmapi.anibt.net）把封面改写成 bgmimg，但旧版 API / 吐槽页给的是
+     * `//lain.bgm.tv/...` 或 `http://lain.bgm.tv/...`——直连图片站同样依赖能访问 bgm.tv 的网络，
+     * 统一换走反代后，没开联网工具也能看到封面和头像。
+     */
+    fun normalizeImageUrl(url: String?): String {
+        if (url.isNullOrBlank()) return ""
+        var u = url.trim()
+        if (u.startsWith("//")) u = "https:$u"
+        u = u.replace("http://", "https://")
+        return u.replace("https://lain.bgm.tv/", "https://bgmimg.anibt.net/")
+    }
+
+    // ------------------------------------------------------------------ 用户 / 账号
+
+    /** 旧版 API 的用户信息（`GET /user/{uid}`，无需登录）。 */
+    fun user(uid: Long): BgmUser? = parseUser(getJson("/user/$uid"))
+
+    fun parseUser(obj: JSONObject?): BgmUser? {
+        val user = BgmUser.fromJson(obj) ?: return null
+        return user.copy(avatar = normalizeImageUrl(user.avatar))
+    }
+
+    /**
+     * 读单个条目的收藏状态（旧版 API `GET /collection/{subject_id}`，需要 Cookie）。
+     *
+     * 返回 1~5 对应 想看/在看/看过/搁置/抛弃，没收藏或解析不到返回 0。
+     */
+    fun collectionStatus(cookie: String, subjectId: Long): Int {
+        val obj = try {
+            getJson("/collection/$subjectId", cookieHeaders(cookie))
+        } catch (e: Exception) {
+            return 0
+        }
+        return parseCollectionStatus(obj)
+    }
+
+    fun parseCollectionStatus(obj: JSONObject?): Int {
+        if (obj == null) return 0
+        val statusObj = obj.optJSONObject("status")
+        val raw = statusObj?.optInt("id", 0) ?: obj.optInt("status", 0)
+        return normalizeStatus(raw)
+    }
+
+    /**
+     * 把追番状态写回 Bangumi（旧版 API `POST /collection/{subject_id}/update`，需要 Cookie）。
+     *
+     * 返回 true 表示服务端接受了这次写入。失败不抛异常，由调用方提示。
+     */
+    fun updateCollection(cookie: String, subjectId: Long, status: Int): Boolean {
+        val cat = statusCategory(status) ?: return false
+        val headerMap = cookieHeaders(cookie)
+        for (base in BASES) {
+            try {
+                AnimeNet.postForm(
+                    "$base/collection/$subjectId/update",
+                    mapOf("status" to cat),
+                    headerMap
+                )
+                return true
+            } catch (e: Exception) {
+                // 换下一个反代/官方地址重试
+            }
+        }
+        return false
+    }
+
+    /**
+     * 拉取某个用户的动画收藏（v0 `GET /v0/users/{username}/collections`）。
+     *
+     * 公开收藏无需登录；[username] 是登录名（不是昵称），从登录态里取。
+     * 返回 (列表, 是否还有下一页)。
+     */
+    fun userCollections(username: String, offset: Int = 0, limit: Int = 50): Pair<List<FollowItem>, Boolean> {
+        if (username.isBlank()) throw IOException("缺少 Bangumi 登录名")
+        val path = "/v0/users/${URLEncoder.encode(username, "UTF-8")}/collections" +
+            "?subject_type=2&limit=$limit&offset=$offset"
+        return parseCollections(getJson(path), offset, limit)
+    }
+
+    fun parseCollections(root: JSONObject?, offset: Int, limit: Int): Pair<List<FollowItem>, Boolean> {
+        if (root == null) throw IOException("bgm 收藏返回为空")
+        val out = ArrayList<FollowItem>()
+        val data = root.optJSONArray("data")
+        if (data != null) {
+            for (i in 0 until data.length()) {
+                val item = data.optJSONObject(i) ?: continue
+                val subject = item.optJSONObject("subject") ?: continue
+                val id = item.optLong("subject_id", subject.optLong("id", 0L))
+                if (id <= 0L) continue
+                val nameCn = subject.optString("name_cn", "")
+                val name = subject.optString("name", "")
+                val title = nameCn.ifEmpty { name }
+                if (title.isEmpty()) continue
+                val score = subject.optJSONObject("rating")?.optDouble("score", 0.0)
+                    ?: subject.optDouble("score", 0.0)
+                out.add(
+                    FollowItem(
+                        subjectId = id,
+                        title = title,
+                        cover = normalizeImageUrl(
+                            subject.optJSONObject("images")?.optString("large", "")
+                        ),
+                        score = score,
+                        status = normalizeStatus(item.optInt("type", 0)),
+                        updatedAt = System.currentTimeMillis(),
+                    )
+                )
+            }
+        }
+        val total = root.optInt("total", 0)
+        return out to (offset + limit < total)
+    }
+
+    /** 收藏 type 归一：1~5 直接用（wish/do/collect/on_hold/drop），其它归 0。 */
+    fun normalizeStatus(raw: Int): Int = if (raw in 1..5) raw else 0
+
+    /** 本地状态码 → 旧版 API 的 category 字符串。 */
+    fun statusCategory(status: Int): String? = when (status) {
+        1 -> "wish"
+        2 -> "do"
+        3 -> "collect"
+        4 -> "on_hold"
+        5 -> "drop"
+        else -> null
+    }
+
+    private fun cookieHeaders(cookie: String): Map<String, String> =
+        if (cookie.isBlank()) emptyMap() else mapOf("Cookie" to cookie)
+
+    // ------------------------------------------------------------------ 吐槽（HTML）
+
+    /**
+     * 拉条目吐槽：`GET https://bgm.tv/subject/{id}/comments`。
+     *
+     * 吐槽没有公开 API，只能解析网页；站点被墙时抛异常，由页面提示「需要联网工具」。
+     */
+    fun comments(subjectId: Long, cookie: String? = null): List<BgmComment> {
+        val headers = HashMap<String, String>()
+        if (!cookie.isNullOrBlank()) headers["Cookie"] = cookie
+        val html = AnimeNet.get("$SITE_BASE/subject/$subjectId/comments", headers)
+        return parseComments(html)
+    }
+
+    /**
+     * 解析吐槽页 HTML。
+     *
+     * 结构依据 26.12.13 抓到的实际页面：每条吐槽是
+     * `div#comment_box div.item.clearit[data-item-user]`，里面有 `a.avatar`（背景图）、
+     * `a.l`（昵称）、`span.starlight`（星级 class 形如 `starlight stars5`）、
+     * 两个 `small.grey`（观看向导、时间）和 `p.comment`（正文）。
+     */
+    fun parseComments(html: String?): List<BgmComment> {
+        if (html.isNullOrBlank()) return emptyList()
+        val doc = Jsoup.parse(html)
+        val out = ArrayList<BgmComment>()
+        for (el in doc.select("div#comment_box div.item[data-item-user]")) {
+            val name = el.selectFirst("a.l")?.text()?.trim().orEmpty()
+            val text = el.selectFirst("p.comment")?.text()?.trim().orEmpty()
+            if (name.isEmpty() && text.isEmpty()) continue
+            val avatarStyle = el.selectFirst("a.avatar span.avatarNeue")?.attr("style") ?: ""
+            val avatar = Regex("""url\(['"]?([^'")]+)['"]?\)""").find(avatarStyle)?.groupValues?.get(1)
+            val starClass = el.selectFirst("span.starlight")?.className() ?: ""
+            val stars = Regex("""stars(\d+)""").find(starClass)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            val greys = el.select("small.grey").map { it.text().trim() }
+            val date = greys.lastOrNull { Regex("""\d{4}-\d{2}-\d{2}""").containsMatchIn(it) } ?: ""
+            out.add(
+                BgmComment(
+                    username = name,
+                    avatar = normalizeImageUrl(avatar),
+                    stars = stars,
+                    date = date,
+                    text = text,
+                )
+            )
+        }
+        return out
     }
 }

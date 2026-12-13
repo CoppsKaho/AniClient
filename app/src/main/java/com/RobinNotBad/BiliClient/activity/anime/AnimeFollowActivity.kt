@@ -9,7 +9,12 @@ import com.RobinNotBad.BiliClient.R
 import com.RobinNotBad.BiliClient.activity.base.InstanceActivity
 import com.RobinNotBad.BiliClient.adapter.AnimeCardAdapter
 import com.RobinNotBad.BiliClient.model.BgmSubject
+import com.RobinNotBad.BiliClient.util.BgmAccount
+import com.RobinNotBad.BiliClient.util.BgmSync
+import com.RobinNotBad.BiliClient.util.CenterThreadPool
 import com.RobinNotBad.BiliClient.util.FollowStore
+import com.RobinNotBad.BiliClient.util.Logu
+import com.RobinNotBad.BiliClient.util.MsgUtil
 
 /**
  * 我的追番（菜单项「追番」）。
@@ -27,6 +32,7 @@ class AnimeFollowActivity : InstanceActivity() {
         super.onCreate(savedInstanceState)
         asyncInflate(R.layout.activity_anime_follow) { _, _ ->
             statusTip = findViewById(R.id.statusTip)
+            findViewById<TextView>(R.id.btn_sync).setOnClickListener { syncFromServer() }
             val recycler = findViewById<RecyclerView>(R.id.recyclerView)
             recycler.layoutManager = LinearLayoutManager(this)
             adapter = AnimeCardAdapter(this, list) { subject -> openDetail(subject) }
@@ -68,6 +74,30 @@ class AnimeFollowActivity : InstanceActivity() {
             getString(R.string.anime_follow_empty)
         else
             getString(R.string.anime_follow_count, list.size)
+    }
+
+    /** 登录后从 Bangumi 拉收藏列表合并进本地（按钮触发，不在 onResume 里偷偷跑）。 */
+    private fun syncFromServer() {
+        if (!BgmAccount.isLoggedIn()) {
+            MsgUtil.showMsg(getString(R.string.anime_sync_need_login))
+            return
+        }
+        statusTip.text = getString(R.string.anime_sync_running)
+        CenterThreadPool.run {
+            try {
+                val count = BgmSync.pullCollections()
+                runOnUiThread {
+                    refresh()
+                    statusTip.text = getString(R.string.anime_sync_done, count)
+                }
+            } catch (e: Exception) {
+                Logu.e("AnimeFollow", "同步追番失败：" + e.message)
+                runOnUiThread {
+                    statusTip.text = getString(R.string.anime_sync_failed, e.message ?: "")
+                    MsgUtil.showMsg(getString(R.string.anime_sync_failed, e.message ?: ""))
+                }
+            }
+        }
     }
 
     private fun openDetail(subject: BgmSubject) {

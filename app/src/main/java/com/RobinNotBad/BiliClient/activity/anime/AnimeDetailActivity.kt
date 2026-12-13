@@ -41,8 +41,7 @@ class AnimeDetailActivity : BaseActivity() {
 
     private val swipeDetector by lazy {
         GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onFling(e1: MotionEvent?, e2: MotionEvent?, velocityX: Float, velocityY: Float): Boolean {
-                if (e1 == null || e2 == null) return false
+            override fun onFling(e1: MotionEvent, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
                 val dx = e2.x - e1.x
                 val dy = e2.y - e1.y
                 // 右滑：手指从左往右划，横向位移明显大于纵向，且超过阈值

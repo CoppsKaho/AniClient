@@ -20,6 +20,8 @@ import com.RobinNotBad.BiliClient.api.AnimeNet
 import com.RobinNotBad.BiliClient.model.AnimekoRule
 import com.RobinNotBad.BiliClient.model.KazumiRule
 import com.RobinNotBad.BiliClient.util.AnimekoRuleStore
+import com.RobinNotBad.BiliClient.util.AnimekoSubscriptionRefresher
+import com.RobinNotBad.BiliClient.util.AnimekoSubscriptionStore
 import com.RobinNotBad.BiliClient.util.CenterThreadPool
 import com.RobinNotBad.BiliClient.util.KazumiRuleStore
 import com.RobinNotBad.BiliClient.util.Logu
@@ -74,7 +76,9 @@ class AnimeRuleActivity : BaseActivity() {
             findViewById<TextView>(R.id.btn_import_url).setOnClickListener { importFromUrl() }
             findViewById<TextView>(R.id.btn_import_file).setOnClickListener { pickFile() }
             findViewById<TextView>(R.id.btn_import_clip).setOnClickListener { importFromClipboard() }
+            findViewById<TextView>(R.id.btn_refresh_subs).setOnClickListener { refreshSubscriptions(manual = true) }
             refresh()
+            autoRefreshSubscriptions()
         }
     }
 
@@ -102,7 +106,7 @@ class AnimeRuleActivity : BaseActivity() {
         CenterThreadPool.run {
             try {
                 val text = fetchRuleText(raw)
-                doImport(text, "网络")
+                doImport(text, "网络", sourceUrl = raw)
                 editUrl.setText("")
             } catch (e: Exception) {
                 Logu.e("AnimeRule", "网络导入失败：" + e.message)
@@ -141,12 +145,22 @@ class AnimeRuleActivity : BaseActivity() {
      * 统一导入入口：先按 Kazumi 规则解析，不成立再按 Animeko 数据源解析，
      * 两种格式的字段名没有重叠，自动判别不会误伤。
      */
-    private fun doImport(text: String, label: String) {
+    private fun doImport(text: String, label: String, sourceUrl: String? = null) {
         try {
             val count = try {
                 KazumiRuleStore.import(text)
             } catch (e: Exception) {
                 AnimekoRuleStore.import(text)
+            }
+            // 从网络导入的 Animeko 订阅：记下来，之后可以手动/自动更新
+            if (sourceUrl != null) {
+                val animekoRules = AnimekoRule.listFromText(text)
+                if (animekoRules.isNotEmpty()) {
+                    AnimekoSubscriptionStore.markUpdated(sourceUrl, animekoRules.map { it.name })
+                    runOnUiThread {
+                        MsgUtil.showMsg(getString(R.string.anime_sub_registered, sourceUrl))
+                    }
+                }
             }
             runOnUiThread {
                 setTip(null)
@@ -204,6 +218,46 @@ class AnimeRuleActivity : BaseActivity() {
         }
     }
 
+    /** 手动 / 自动更新 Animeko 订阅。 */
+    private fun refreshSubscriptions(manual: Boolean) {
+        val subs = AnimekoSubscriptionStore.load()
+        if (subs.isEmpty()) {
+            if (manual) MsgUtil.showMsg(getString(R.string.anime_sub_refresh_none))
+            return
+        }
+        if (manual) setTip("正在更新 ${subs.size} 个订阅…")
+        CenterThreadPool.run {
+            val ok = AnimekoSubscriptionRefresher.refreshAll()
+            val err = AnimekoSubscriptionRefresher.lastError
+            runOnUiThread {
+                setTip(null)
+                when {
+                    ok > 0 && err == null -> MsgUtil.showMsg(getString(R.string.anime_sub_refresh_ok, ok))
+                    ok > 0 -> MsgUtil.showMsg(getString(R.string.anime_sub_refresh_partial, ok, err ?: ""))
+                    err != null -> MsgUtil.showMsg(getString(R.string.anime_sub_refresh_failed, err))
+                    else -> MsgUtil.showMsg(getString(R.string.anime_sub_refresh_ok, 0))
+                }
+                refresh()
+            }
+        }
+    }
+
+    /** 打开页面时静默更新过期订阅（12 小时一次）。 */
+    private fun autoRefreshSubscriptions() {
+        val now = System.currentTimeMillis()
+        val stale = AnimekoSubscriptionStore.load().filter { AnimekoSubscriptionStore.isStale(it, now) }
+        if (stale.isEmpty()) return
+        CenterThreadPool.run {
+            AnimekoSubscriptionRefresher.refreshStale()
+            runOnUiThread { refresh() }
+        }
+    }
+
+    private fun formatTime(millis: Long): String {
+        if (millis <= 0L) return "从未"
+        return java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(millis)
+    }
+
     private fun refresh() {
         rules.clear()
         KazumiRuleStore.load().forEach { rules.add(RuleRow.Kazumi(it)) }
@@ -213,7 +267,11 @@ class AnimeRuleActivity : BaseActivity() {
             statusTip.text = getString(R.string.anime_rule_empty)
             statusTip.visibility = View.VISIBLE
         } else {
-            statusTip.text = "共 ${rules.size} 个番剧源（Kazumi ${rules.count { it is RuleRow.Kazumi }} · Animeko ${rules.count { it is RuleRow.Animeko }}），长按可删除"
+            val subs = AnimekoSubscriptionStore.load()
+            val subInfo = if (subs.isEmpty()) "" else {
+                " · 订阅 ${subs.size} 个（更新于 ${formatTime(subs.maxOf { it.updatedAt })}）"
+            }
+            statusTip.text = "共 ${rules.size} 个番剧源（Kazumi ${rules.count { it is RuleRow.Kazumi }} · Animeko ${rules.count { it is RuleRow.Animeko }}）$subInfo，长按可删除"
             statusTip.visibility = View.VISIBLE
         }
     }

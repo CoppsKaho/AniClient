@@ -23,6 +23,8 @@ import com.RobinNotBad.BiliClient.model.KazumiRoad
 import com.RobinNotBad.BiliClient.model.KazumiRule
 import com.RobinNotBad.BiliClient.model.KazumiSearchItem
 import com.RobinNotBad.BiliClient.util.AnimekoRuleStore
+import com.RobinNotBad.BiliClient.util.AnimekoSubscriptionRefresher
+import com.RobinNotBad.BiliClient.util.AnimekoSubscriptionStore
 import com.RobinNotBad.BiliClient.util.CenterThreadPool
 import com.RobinNotBad.BiliClient.util.KazumiRuleStore
 import com.RobinNotBad.BiliClient.util.Logu
@@ -88,6 +90,22 @@ class AnimeSourceActivity : BaseActivity() {
             recycler.adapter = adapter
             reloadSources()
             showRules()
+            autoRefreshSubscriptions()
+        }
+    }
+
+    /** 打开选源页时静默更新过期订阅（12 小时一次），更新完刷新来源列表。 */
+    private fun autoRefreshSubscriptions() {
+        val now = System.currentTimeMillis()
+        if (AnimekoSubscriptionStore.load().none { AnimekoSubscriptionStore.isStale(it, now) }) return
+        CenterThreadPool.run {
+            val updated = AnimekoSubscriptionRefresher.refreshStale()
+            if (updated > 0) {
+                runOnUiThread {
+                    reloadSources()
+                    if (mode == Mode.RULES) showRules()
+                }
+            }
         }
     }
 

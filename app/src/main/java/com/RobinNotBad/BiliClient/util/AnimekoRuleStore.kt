@@ -80,6 +80,11 @@ object AnimekoRuleStore {
         return parsed.size
     }
 
+    /** 整体替换（订阅刷新时用：保留手动导入的源，只换订阅带来的那些）。 */
+    fun replaceAll(list: List<AnimekoRule>) {
+        save(list)
+    }
+
     fun remove(name: String) {
         save(load().filterNot { it.name == name })
     }

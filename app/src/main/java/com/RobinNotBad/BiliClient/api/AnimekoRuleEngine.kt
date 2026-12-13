@@ -182,7 +182,13 @@ object AnimekoRuleEngine {
             return 0
         }
         val match = regex.find(name) ?: return 0
-        val raw = (match.groups["ep"]?.value ?: match.groupValues.getOrNull(1) ?: return 0).trim()
+        // 没写 (?<ep>…) 的规则直接取第 1 组：groupValues["ep"] 在没有该命名组时会抛异常。
+        val raw = (if (pattern.contains("(?<ep>")) {
+            match.groups["ep"]?.value ?: ""
+        } else {
+            match.groupValues.getOrNull(1) ?: ""
+        }).trim()
+        if (raw.isEmpty()) return 0
         val digits = Regex("[0-9]+").find(raw)?.value ?: return 0
         return digits.toIntOrNull() ?: 0
     }

@@ -159,21 +159,31 @@ object BgmApi {
         return parseEpisodes(getJson(url))
     }
 
+    /**
+     * 取字符串字段，并把 JSON 的 null（org.json 的 optString 会返回字面量 "null"）归一成空串。
+     *
+     * 详情页 meta 里出现字面量 `null` 就是这个原因：bgm 的 `date` 字段对未定档条目是 null。
+     */
+    private fun str(obj: JSONObject, key: String, fallback: String = ""): String {
+        val raw = obj.optString(key, fallback)
+        return if (raw == "null" || raw == "undefined") fallback else raw
+    }
+
     fun parseEpisodes(root: JSONObject?): List<BgmEpisode> {
         if (root == null) throw IOException("bgm 剧集返回为空")
         val out = ArrayList<BgmEpisode>()
         val data = root.optJSONArray("data") ?: return out
         for (i in 0 until data.length()) {
             val e = data.optJSONObject(i) ?: continue
-            val name = e.optString("name", "")
+            val name = str(e, "name")
             if (name.isEmpty()) continue
             out.add(
                 BgmEpisode(
                     id = e.optLong("id", 0L),
                     name = name,
-                    nameCn = e.optString("name_cn", ""),
+                    nameCn = str(e, "name_cn"),
                     sort = e.optDouble("sort", (out.size + 1).toDouble()),
-                    airDate = e.optString("airdate", e.optString("air_date", "")),
+                    airDate = str(e, "airdate").ifBlank { str(e, "air_date") },
                 )
             )
         }
@@ -217,8 +227,8 @@ object BgmApi {
     fun parseSubject(obj: JSONObject?): BgmSubject? {
         if (obj == null) return null
         val id = obj.optLong("id", 0L)
-        val name = obj.optString("name", "")
-        val nameCn = obj.optString("name_cn", "")
+        val name = str(obj, "name")
+        val nameCn = str(obj, "name_cn")
         if (id <= 0L || (name.isEmpty() && nameCn.isEmpty())) return null
 
         val rating = obj.optJSONObject("rating")
@@ -227,7 +237,7 @@ object BgmApi {
         val ratingTotal = rating?.optInt("total", 0) ?: 0
 
         val images = obj.optJSONObject("images")
-        val cover = images?.optString("large", "") ?: ""
+        val cover = images?.let { str(it, "large") } ?: ""
 
         val tags = ArrayList<String>()
         val tagArr = obj.optJSONArray("tags")
@@ -242,14 +252,14 @@ object BgmApi {
             id = id,
             name = name,
             nameCn = nameCn,
-            summary = obj.optString("summary", ""),
+            summary = str(obj, "summary"),
             cover = normalizeImageUrl(cover),
             score = score,
             rank = rank,
             ratingTotal = ratingTotal,
             eps = obj.optInt("eps", 0).takeIf { it > 0 }
                 ?: obj.optInt("total_episodes", 0),
-            date = obj.optString("date", ""),
+            date = str(obj, "date"),
             tags = tags,
         )
     }
@@ -423,7 +433,9 @@ object BgmApi {
             val starClass = el.selectFirst("span.starlight")?.className() ?: ""
             val stars = Regex("""stars(\d+)""").find(starClass)?.groupValues?.get(1)?.toIntOrNull() ?: 0
             val greys = el.select("small.grey").map { it.text().trim() }
-            val date = greys.lastOrNull { Regex("""\d{4}-\d{2}-\d{2}""").containsMatchIn(it) } ?: ""
+            // bgm 的时间是「@ 2026-10-18 12:29」，去掉前缀的 @ 才是干净的日期
+            val date = greys.lastOrNull { Regex("""\d{4}-\d{2}-\d{2}""").containsMatchIn(it) }
+                ?.removePrefix("@")?.trim() ?: ""
             out.add(
                 BgmComment(
                     username = name,

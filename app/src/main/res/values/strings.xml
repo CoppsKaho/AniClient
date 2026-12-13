@@ -4279,6 +4279,12 @@
     <string name="anime_source_empty">这个源没有搜到该番剧</string>
     <string name="anime_episode_empty">这个源没有解析到剧集</string>
     <string name="anime_rule_import_hint">粘贴 Kazumi 规则或 Animeko 数据源 JSON（支持订阅整包）</string>
+    <string name="anime_sub_refresh_action">更新订阅</string>
+    <string name="anime_sub_refresh_none">还没有订阅源。用「从网络导入」导入 Animeko 订阅链接后会自动保存为订阅，之后可在这里更新。</string>
+    <string name="anime_sub_refresh_ok">已更新 %1$d 个订阅</string>
+    <string name="anime_sub_refresh_partial">更新了 %1$d 个订阅，另有失败：%2$s</string>
+    <string name="anime_sub_refresh_failed">订阅更新失败：%1$s</string>
+    <string name="anime_sub_registered">已保存订阅，之后会自动更新（%1$s）</string>
     <string name="anime_rule_import_action">导入</string>
     <string name="anime_rule_empty">暂无番剧源规则</string>
     <string name="anime_rule_import_ok">已导入 %1$d 条规则</string>
@@ -4334,7 +4340,7 @@
     <string name="anime_detail_episodes_failed">剧集加载失败</string>
     <string name="anime_episode_fmt">第%1$s话</string>
     <string name="anime_episode_source_tip">第%1$d话 · 正在按集匹配播放源…</string>
-    <string name="anime_comment_hint">右滑查看吐槽</string>
+    <string name="anime_comment_hint">从右往左滑查看吐槽</string>
     <string name="anime_comment_empty">还没有吐槽，欢迎去 Bangumi 网页端发第一条</string>
     <string name="anime_comment_failed">吐槽加载失败：%1$s</string>
     <string name="anime_comment_count">共 %1$d 条吐槽</string>

@@ -82,8 +82,9 @@ class AnimeDetailActivity : BaseActivity() {
     }
 
     /**
-     * 右滑进吐槽：横move 占主导（横向位移 > 纵向 2 倍）、位移足够长、且不是慢速拖拽时触发。
-     * 参照 SwipePageLayout 的判定思路，但这里不改动页面位置，只做「手势 → 打开评论区」。
+     * 「从右往左滑」进吐槽页：横向位移占主导（|dx| > 纵向 2 倍）、位移足够长、
+     * 且不是慢速拖拽时触发。参照 SwipePageLayout 的判定思路（它判的是反向的边缘退出），
+     * 这里不改动页面位置，只做「手势 → 打开评论区」，所以不会和剧集网格的点击/滚动打架。
      */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
@@ -96,7 +97,7 @@ class AnimeDetailActivity : BaseActivity() {
                 val dx = ev.x - swipeDownX
                 val dy = ev.y - swipeDownY
                 val elapsed = SystemClock.elapsedRealtime() - swipeDownAt
-                if (dx > SWIPE_MIN_DX && dx > Math.abs(dy) * 2f && elapsed < SWIPE_MAX_MS) {
+                if (-dx > SWIPE_MIN_DX && -dx > Math.abs(dy) * 2f && elapsed < SWIPE_MAX_MS) {
                     openComments()
                     return true
                 }
@@ -239,16 +240,19 @@ class AnimeDetailActivity : BaseActivity() {
 
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val ep = data[position]
-            holder.label.text = if (ep.nameCn.isNotBlank()) ep.nameCn else getString(
-                R.string.anime_episode_fmt,
-                ep.sort.toInt().toString()
-            )
+            // 统一按集号显示：bgm 的 name_cn 常出现多条相同的「第1话」（SP / 本篇重名），
+            // 用集号才能保证网格里每格唯一。
+            holder.label.text = if (ep.sort > 0) {
+                getString(R.string.anime_episode_fmt, ep.sort.toInt().toString())
+            } else {
+                ep.nameCn.ifBlank { ep.name }
+            }
             holder.label.setOnClickListener { onClick(ep) }
         }
     }
 
     private companion object {
-        /** 右滑触发的最小横向位移（px），太小会和点按/轻微抖动混淆。 */
+        /** 触发手势的最小横向位移（px），太小会和点按/轻微抖动混淆。 */
         const val SWIPE_MIN_DX = 110f
 
         /** 超过这个时长还滑过阈值，按「慢速拖拽」处理，不当作右滑手势。 */

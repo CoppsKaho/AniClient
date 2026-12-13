@@ -4280,6 +4280,7 @@
     <string name="anime_episode_empty">这个源没有解析到剧集</string>
     <string name="anime_rule_import_hint">粘贴 Kazumi 规则或 Animeko 数据源 JSON（支持订阅整包）</string>
     <string name="anime_sub_refresh_action">更新订阅</string>
+    <string name="anime_sub_refreshing">正在更新 %1$d 个订阅…</string>
     <string name="anime_sub_refresh_none">还没有订阅源。用「从网络导入」导入 Animeko 订阅链接后会自动保存为订阅，之后可在这里更新。</string>
     <string name="anime_sub_refresh_ok">已更新 %1$d 个订阅</string>
     <string name="anime_sub_refresh_partial">更新了 %1$d 个订阅，另有失败：%2$s</string>

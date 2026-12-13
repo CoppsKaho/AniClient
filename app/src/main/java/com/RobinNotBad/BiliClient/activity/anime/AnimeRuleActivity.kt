@@ -225,7 +225,7 @@ class AnimeRuleActivity : BaseActivity() {
             if (manual) MsgUtil.showMsg(getString(R.string.anime_sub_refresh_none))
             return
         }
-        if (manual) setTip("正在更新 ${subs.size} 个订阅…")
+        if (manual) setTip(getString(R.string.anime_sub_refreshing, subs.size))
         CenterThreadPool.run {
             val ok = AnimekoSubscriptionRefresher.refreshAll()
             val err = AnimekoSubscriptionRefresher.lastError

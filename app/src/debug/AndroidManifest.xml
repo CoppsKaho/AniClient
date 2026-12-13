@@ -333,6 +333,8 @@
 
             <activity android:name=".activity.anime.AnimeHomeActivity" android:exported="true" android:permission="android.permission.DUMP"
             tools:replace="android:exported" />
+        <activity android:name=".activity.anime.AnimeFollowActivity" android:exported="true" android:permission="android.permission.DUMP"
+            tools:replace="android:exported" />
         <activity android:name=".activity.anime.AnimeSearchActivity" android:exported="true" android:permission="android.permission.DUMP"
             tools:replace="android:exported" />
         <activity android:name=".activity.anime.AnimeDetailActivity" android:exported="true" android:permission="android.permission.DUMP"

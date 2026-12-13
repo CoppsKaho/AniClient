@@ -3,6 +3,7 @@ package com.RobinNotBad.BiliClient.activity.anime
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -38,9 +39,17 @@ class AnimeDetailActivity : BaseActivity() {
     private var episodeAdapter: EpisodeAdapter? = null
     private lateinit var episodeTip: TextView
 
-    /** 手指按下的坐标，用来判定右滑（不用 GestureDetector：其 onFling 在不同 SDK 的签名会让覆写不稳定）。 */
-    private var downX = 0f
-    private var downY = 0f
+    /**
+     * 右滑打开吐槽页的判定状态。
+     *
+     * 不用 GestureDetector：它在不同 SDK 里的 onFling 签名会让覆写不稳定；也不挂在 ScrollView 的
+     * OnTouchListener 上——手势一旦被子 View（剧集网格 / 滚动内容）消费，监听器就收不到后续事件，
+     * 这就是之前「右滑没反应」的原因。放在 Activity.dispatchTouchEvent 里观察原始事件最可靠：
+     * 只读不拦截，子 View 的点击、滚动都不受影响。
+     */
+    private var swipeDownX = 0f
+    private var swipeDownY = 0f
+    private var swipeDownAt = 0L
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,31 +70,39 @@ class AnimeDetailActivity : BaseActivity() {
             findViewById<TextView>(R.id.btn_follow).setOnClickListener { cycleFollow() }
             setFollowButton()
 
-            val scroll = findViewById<View>(R.id.scroll)
-            scroll.setOnTouchListener { _, event ->
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        downX = event.x
-                        downY = event.y
-                    }
-                    MotionEvent.ACTION_UP -> {
-                        val dx = event.x - downX
-                        val dy = event.y - downY
-                        // 右滑：手指从左往右划，横向位移明显大于纵向，且超过阈值
-                        if (dx > 90f && dx > Math.abs(dy) * 1.5f) openComments()
-                    }
-                }
-                false
-            }
-
             if (subjectId <= 0L) {
                 MsgUtil.showMsg(getString(R.string.anime_detail_episodes_failed))
                 finish()
                 return@asyncInflate
             }
+
             loadDetail()
             loadEpisodes()
         }
+    }
+
+    /**
+     * 右滑进吐槽：横move 占主导（横向位移 > 纵向 2 倍）、位移足够长、且不是慢速拖拽时触发。
+     * 参照 SwipePageLayout 的判定思路，但这里不改动页面位置，只做「手势 → 打开评论区」。
+     */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                swipeDownX = ev.x
+                swipeDownY = ev.y
+                swipeDownAt = SystemClock.elapsedRealtime()
+            }
+            MotionEvent.ACTION_UP -> {
+                val dx = ev.x - swipeDownX
+                val dy = ev.y - swipeDownY
+                val elapsed = SystemClock.elapsedRealtime() - swipeDownAt
+                if (dx > SWIPE_MIN_DX && dx > Math.abs(dy) * 2f && elapsed < SWIPE_MAX_MS) {
+                    openComments()
+                    return true
+                }
+            }
+        }
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun onResume() {
@@ -228,5 +245,13 @@ class AnimeDetailActivity : BaseActivity() {
             )
             holder.label.setOnClickListener { onClick(ep) }
         }
+    }
+
+    private companion object {
+        /** 右滑触发的最小横向位移（px），太小会和点按/轻微抖动混淆。 */
+        const val SWIPE_MIN_DX = 110f
+
+        /** 超过这个时长还滑过阈值，按「慢速拖拽」处理，不当作右滑手势。 */
+        const val SWIPE_MAX_MS = 900L
     }
 }

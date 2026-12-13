@@ -17,7 +17,9 @@ import com.RobinNotBad.BiliClient.R
 import com.RobinNotBad.BiliClient.activity.base.BaseActivity
 import com.RobinNotBad.BiliClient.activity.file.FileBrowserActivity
 import com.RobinNotBad.BiliClient.api.AnimeNet
+import com.RobinNotBad.BiliClient.model.AnimekoRule
 import com.RobinNotBad.BiliClient.model.KazumiRule
+import com.RobinNotBad.BiliClient.util.AnimekoRuleStore
 import com.RobinNotBad.BiliClient.util.CenterThreadPool
 import com.RobinNotBad.BiliClient.util.KazumiRuleStore
 import com.RobinNotBad.BiliClient.util.Logu
@@ -38,7 +40,7 @@ class AnimeRuleActivity : BaseActivity() {
     private lateinit var editJson: EditText
     private lateinit var editUrl: EditText
     private var adapter: RuleAdapter? = null
-    private val rules = ArrayList<KazumiRule>()
+    private val rules = ArrayList<RuleRow>()
 
     private val filePickerLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -135,10 +137,17 @@ class AnimeRuleActivity : BaseActivity() {
 
     // ------------------------------------------------------------- 工具
 
-    /** 统一导入入口：解析文本 → 落库 → 提示 + 刷新。 */
+    /**
+     * 统一导入入口：先按 Kazumi 规则解析，不成立再按 Animeko 数据源解析，
+     * 两种格式的字段名没有重叠，自动判别不会误伤。
+     */
     private fun doImport(text: String, label: String) {
         try {
-            val count = KazumiRuleStore.import(text)
+            val count = try {
+                KazumiRuleStore.import(text)
+            } catch (e: Exception) {
+                AnimekoRuleStore.import(text)
+            }
             runOnUiThread {
                 setTip(null)
                 MsgUtil.showMsg(getString(R.string.anime_rule_import_ok, count))
@@ -197,18 +206,38 @@ class AnimeRuleActivity : BaseActivity() {
 
     private fun refresh() {
         rules.clear()
-        rules.addAll(KazumiRuleStore.load())
+        KazumiRuleStore.load().forEach { rules.add(RuleRow.Kazumi(it)) }
+        AnimekoRuleStore.load().forEach { rules.add(RuleRow.Animeko(it)) }
         adapter?.notifyDataSetChanged()
         if (rules.isEmpty()) {
             statusTip.text = getString(R.string.anime_rule_empty)
             statusTip.visibility = View.VISIBLE
         } else {
-            statusTip.text = "共 ${rules.size} 个规则，长按可删除"
+            statusTip.text = "共 ${rules.size} 个番剧源（Kazumi ${rules.count { it is RuleRow.Kazumi }} · Animeko ${rules.count { it is RuleRow.Animeko }}），长按可删除"
             statusTip.visibility = View.VISIBLE
         }
     }
 
-    private inner class RuleAdapter(private val data: List<KazumiRule>) :
+    /** 列表行：Kazumi 规则或 Animeko 源。 */
+    private sealed class RuleRow {
+        abstract val title: String
+        abstract val subtitle: String
+        abstract fun remove()
+
+        data class Kazumi(val rule: KazumiRule) : RuleRow() {
+            override val title: String get() = rule.name
+            override val subtitle: String get() = "Kazumi · v${rule.version}  ${rule.baseURL}"
+            override fun remove() = KazumiRuleStore.remove(rule.name)
+        }
+
+        data class Animeko(val rule: AnimekoRule) : RuleRow() {
+            override val title: String get() = rule.name
+            override val subtitle: String get() = "Animeko · 优先级 ${rule.tier}"
+            override fun remove() = AnimekoRuleStore.remove(rule.name)
+        }
+    }
+
+    private inner class RuleAdapter(private val data: List<RuleRow>) :
         RecyclerView.Adapter<RuleAdapter.Holder>() {
 
         inner class Holder(view: View) : RecyclerView.ViewHolder(view) {
@@ -222,11 +251,11 @@ class AnimeRuleActivity : BaseActivity() {
         override fun getItemCount(): Int = data.size
 
         override fun onBindViewHolder(holder: Holder, position: Int) {
-            val rule = data[position]
-            holder.title.text = rule.name
-            holder.subtitle.text = "v${rule.version}  ${rule.baseURL}"
+            val row = data[position]
+            holder.title.text = row.title
+            holder.subtitle.text = row.subtitle
             holder.itemView.setOnLongClickListener {
-                KazumiRuleStore.remove(rule.name)
+                row.remove()
                 refresh()
                 true
             }

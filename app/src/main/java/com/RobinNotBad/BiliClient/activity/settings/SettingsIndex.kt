@@ -93,7 +93,7 @@ object SettingsIndex {
         list += Entry(
             BiliTerminal.context!!.getString(R.string.anime_page_rules),
             BiliTerminal.context!!.getString(R.string.anime_rules_entry_desc),
-            "番剧源 播放源 规则 Kazumi 导入 采集站"
+            "番剧源 播放源 规则 Kazumi Animeko 导入 采集站 数据源"
         ) { a -> a.startActivity(Intent(a, AnimeRuleActivity::class.java)) }
         // 「Bangumi 账号」（26.12.13）：登录后同步追番、把追番状态写回 Bangumi。
         list += Entry(

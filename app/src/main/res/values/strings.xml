@@ -4272,13 +4272,13 @@
     <string name="anime_home_failed_toast">排行榜加载失败</string>
     <string name="anime_follow_empty">还没有追番。用「搜索」找番剧，进详情页点「追番」。</string>
     <string name="anime_follow_count">我的追番（%1$d）</string>
-    <string name="anime_rules_entry_desc">导入、查看和删除 Kazumi 番剧源规则</string>
+    <string name="anime_rules_entry_desc">导入、查看和删除 Kazumi 规则与 Animeko 数据源</string>
     <string name="anime_search_empty">没有搜到番剧，换个关键词试试</string>
     <string name="anime_search_failed">搜索失败</string>
-    <string name="anime_source_no_rules">还没有番剧源，先到「番剧源管理」导入 Kazumi 规则</string>
+    <string name="anime_source_no_rules">还没有番剧源，先到「番剧源管理」导入 Kazumi 规则或 Animeko 数据源</string>
     <string name="anime_source_empty">这个源没有搜到该番剧</string>
     <string name="anime_episode_empty">这个源没有解析到剧集</string>
-    <string name="anime_rule_import_hint">粘贴 Kazumi 规则 JSON 或 JSON 数组</string>
+    <string name="anime_rule_import_hint">粘贴 Kazumi 规则或 Animeko 数据源 JSON（支持订阅整包）</string>
     <string name="anime_rule_import_action">导入</string>
     <string name="anime_rule_empty">暂无番剧源规则</string>
     <string name="anime_rule_import_ok">已导入 %1$d 条规则</string>

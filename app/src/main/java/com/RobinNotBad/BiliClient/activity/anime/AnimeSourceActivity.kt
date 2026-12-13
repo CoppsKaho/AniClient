@@ -12,13 +12,17 @@ import com.RobinNotBad.BiliClient.R
 import com.RobinNotBad.BiliClient.activity.base.BaseActivity
 import com.RobinNotBad.BiliClient.activity.player.PlayerActivity
 import com.RobinNotBad.BiliClient.api.AnimeNet
+import com.RobinNotBad.BiliClient.api.AnimekoRuleEngine
 import com.RobinNotBad.BiliClient.api.BilibiliDanmakuMatcher
 import com.RobinNotBad.BiliClient.api.DanmakuSourceApi
 import com.RobinNotBad.BiliClient.api.KazumiRuleEngine
 import com.RobinNotBad.BiliClient.api.VideoSniffer
+import com.RobinNotBad.BiliClient.model.AnimekoRule
 import com.RobinNotBad.BiliClient.model.KazumiEpisode
+import com.RobinNotBad.BiliClient.model.KazumiRoad
 import com.RobinNotBad.BiliClient.model.KazumiRule
 import com.RobinNotBad.BiliClient.model.KazumiSearchItem
+import com.RobinNotBad.BiliClient.util.AnimekoRuleStore
 import com.RobinNotBad.BiliClient.util.CenterThreadPool
 import com.RobinNotBad.BiliClient.util.KazumiRuleStore
 import com.RobinNotBad.BiliClient.util.Logu
@@ -28,11 +32,31 @@ import java.io.File
 /**
  * 番剧选源页：来源列表 → 该源搜索结果 → 剧集列表 → 嗅探直链并播放。
  *
+ * 两种源混排：Kazumi（XPath 规则）和 Animeko（CSS / JSONPath 数据源）。
  * 三态共用一个 RecyclerView；返回键逐级回退（RULES 再返回才关闭页面）。
  */
 class AnimeSourceActivity : BaseActivity() {
 
     private enum class Mode { RULES, RESULTS, EPISODES }
+
+    /** 选源页里的一条「源」：Kazumi 规则或 Animeko 数据源。 */
+    private sealed class Source {
+        abstract val name: String
+
+        /** 列表副标题：带来源类型，方便区分。 */
+        abstract val subtitle: String
+
+        data class Kazumi(val rule: KazumiRule) : Source() {
+            override val name: String get() = rule.name
+            override val subtitle: String
+                get() = if (rule.deprecated) "Kazumi · 已废弃 · ${rule.version}" else "Kazumi · v${rule.version}"
+        }
+
+        data class Animeko(val rule: AnimekoRule) : Source() {
+            override val name: String get() = rule.name
+            override val subtitle: String get() = "Animeko · 优先级 ${rule.tier}"
+        }
+    }
 
     private class Row(val title: String, val subtitle: String, val onClick: () -> Unit)
 
@@ -46,13 +70,11 @@ class AnimeSourceActivity : BaseActivity() {
 
     /** 从详情页带过来的目标集数（1 起）；0 表示不指定，只列全部剧集。 */
     private var targetEpisode: Int = 0
-    private var rules: List<KazumiRule> = emptyList()
+    private var sources: List<Source> = emptyList()
 
-    private var currentRule: KazumiRule? = null
+    private var currentSource: Source? = null
     private var currentResults: List<KazumiSearchItem> = emptyList()
-    private var currentEpisodes: List<KazumiEpisode> = emptyList()
-    private var currentRoadName: String = ""
-    private var currentDetailUrl: String = ""
+    private var currentRoads: List<KazumiRoad> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,9 +86,16 @@ class AnimeSourceActivity : BaseActivity() {
             recycler.layoutManager = LinearLayoutManager(this)
             adapter = RowAdapter(rows)
             recycler.adapter = adapter
-            rules = KazumiRuleStore.load()
+            reloadSources()
             showRules()
         }
+    }
+
+    private fun reloadSources() {
+        val list = ArrayList<Source>()
+        KazumiRuleStore.load().forEach { list.add(Source.Kazumi(it)) }
+        AnimekoRuleStore.load().forEach { list.add(Source.Animeko(it)) }
+        sources = list
     }
 
     private fun setTip(text: String?) {
@@ -86,36 +115,37 @@ class AnimeSourceActivity : BaseActivity() {
 
     private fun showRules() {
         mode = Mode.RULES
-        if (rules.isEmpty()) {
+        if (sources.isEmpty()) {
             setTip(getString(R.string.anime_source_no_rules))
             replaceRows(emptyList())
             return
         }
-        setTip("共 ${rules.size} 个番剧源，选择一个检索「$title」")
-        replaceRows(rules.map { rule ->
-            Row(rule.name, if (rule.deprecated) "已废弃 · ${rule.version}" else "v${rule.version}") {
-                searchWithRule(rule)
-            }
+        setTip("共 ${sources.size} 个番剧源，选择一个检索「$title」")
+        replaceRows(sources.map { source ->
+            Row(source.name, source.subtitle) { searchWith(source) }
         })
     }
 
-    private fun searchWithRule(rule: KazumiRule) {
-        currentRule = rule
+    private fun searchWith(source: Source) {
+        currentSource = source
         setTip(getString(R.string.anime_play_loading))
         replaceRows(emptyList())
         CenterThreadPool.run {
             try {
-                val results = KazumiRuleEngine.search(rule, title)
+                val results = when (source) {
+                    is Source.Kazumi -> KazumiRuleEngine.search(source.rule, title)
+                    is Source.Animeko -> AnimekoRuleEngine.search(source.rule, title)
+                }
                 runOnUiThread {
                     currentResults = results
                     mode = Mode.RESULTS
                     if (results.isEmpty()) {
                         setTip(getString(R.string.anime_source_empty))
                     } else {
-                        setTip("「${rule.name}」搜到 ${results.size} 个结果")
+                        setTip("「${source.name}」搜到 ${results.size} 个结果")
                     }
                     replaceRows(results.map { item ->
-                        Row(item.title, item.url) { loadEpisodes(rule, item) }
+                        Row(item.title, item.url) { loadEpisodes(source, item) }
                     })
                 }
             } catch (e: Exception) {
@@ -128,21 +158,24 @@ class AnimeSourceActivity : BaseActivity() {
         }
     }
 
-    private fun loadEpisodes(rule: KazumiRule, item: KazumiSearchItem) {
-        currentDetailUrl = item.url
+    private fun loadEpisodes(source: Source, item: KazumiSearchItem) {
         setTip(getString(R.string.anime_play_loading))
         replaceRows(emptyList())
         CenterThreadPool.run {
             try {
-                val roads = KazumiRuleEngine.episodes(rule, item.url)
+                val roads = when (source) {
+                    is Source.Kazumi -> KazumiRuleEngine.episodes(source.rule, item.url)
+                    is Source.Animeko -> AnimekoRuleEngine.episodes(source.rule, item.url)
+                }
                 runOnUiThread {
                     mode = Mode.EPISODES
+                    currentRoads = roads
                     val eps = ArrayList<Row>()
                     val flat = ArrayList<KazumiEpisode>()
                     for (road in roads) {
                         for (ep in road.episodes) {
                             flat.add(ep)
-                            eps.add(Row(ep.title, road.name) { playEpisode(rule, ep) })
+                            eps.add(Row(ep.title, road.name) { playEpisode(source, ep) })
                         }
                     }
                     if (eps.isEmpty()) {
@@ -158,7 +191,7 @@ class AnimeSourceActivity : BaseActivity() {
                         val matched = flat.firstOrNull { parseEpisodeNumber(it.title) == wanted }
                         if (matched != null) {
                             setTip(getString(R.string.anime_episode_source_tip, wanted))
-                            playEpisode(rule, matched)
+                            playEpisode(source, matched)
                         }
                     }
                 }
@@ -172,12 +205,16 @@ class AnimeSourceActivity : BaseActivity() {
         }
     }
 
-    private fun playEpisode(rule: KazumiRule, episode: KazumiEpisode) {
+    private fun playEpisode(source: Source, episode: KazumiEpisode) {
         setTip(getString(R.string.anime_play_loading))
         CenterThreadPool.run {
             try {
-                val result = VideoSniffer.resolvePlayUrl(episode.url, rule.headers)
-                val danmakuPath = tryFetchDanmaku(rule, episode)
+                val headers = when (source) {
+                    is Source.Kazumi -> source.rule.headers
+                    is Source.Animeko -> source.rule.headers + source.rule.videoHeaders
+                }
+                val result = VideoSniffer.resolvePlayUrl(episode.url, headers)
+                val danmakuPath = tryFetchDanmaku(source, episode)
                 runOnUiThread {
                     setTip(null)
                     val intent = Intent(this, PlayerActivity::class.java)
@@ -187,10 +224,7 @@ class AnimeSourceActivity : BaseActivity() {
                     // 采集站 CDN 基本都做防盗链：缺 Referer → 403 → IJK 报 -10000。
                     // 播放器的 PlayerRequestPolicy 对「第三方片源」只认这两个 extra。
                     intent.putExtra("third_party_referer", result.referer)
-                    intent.putExtra(
-                        "third_party_user_agent",
-                        rule.userAgent.ifBlank { AnimeNet.DEFAULT_UA }
-                    )
+                    intent.putExtra("third_party_user_agent", userAgentOf(source))
                     startActivity(intent)
                 }
             } catch (e: Exception) {
@@ -203,11 +237,18 @@ class AnimeSourceActivity : BaseActivity() {
         }
     }
 
+    private fun userAgentOf(source: Source): String = when (source) {
+        is Source.Kazumi -> source.rule.userAgent.ifBlank { AnimeNet.DEFAULT_UA }
+        is Source.Animeko -> source.rule.videoUserAgent
+            .ifBlank { source.rule.searchUserAgent }
+            .ifBlank { AnimeNet.DEFAULT_UA }
+    }
+
     /**
      * 取弹幕：先试弹弹play（需要 AppId，多数公开环境会 403），失败再退回 B 站番剧弹幕 XML。
      * 两路都失败返回 null，不影响播放。
      */
-    private fun tryFetchDanmaku(rule: KazumiRule, episode: KazumiEpisode): String? {
+    private fun tryFetchDanmaku(source: Source, episode: KazumiEpisode): String? {
         val epNum = parseEpisodeNumber(episode.title)
         val fromDandan = tryDandanDanmaku(epNum)
         if (fromDandan != null) return fromDandan
@@ -255,18 +296,17 @@ class AnimeSourceActivity : BaseActivity() {
     override fun onBackPressed() {
         when (mode) {
             Mode.RULES -> super.onBackPressed()
-            Mode.RESULTS -> {
-                showRules()
-            }
+            Mode.RESULTS -> showRules()
             Mode.EPISODES -> {
                 val results = currentResults
-                if (results.isEmpty()) {
+                val source = currentSource
+                if (results.isEmpty() || source == null) {
                     showRules()
                 } else {
                     mode = Mode.RESULTS
-                    setTip("「${currentRule?.name}」搜到 ${results.size} 个结果")
+                    setTip("「${source.name}」搜到 ${results.size} 个结果")
                     replaceRows(results.map { item ->
-                        Row(item.title, item.url) { loadEpisodes(currentRule!!, item) }
+                        Row(item.title, item.url) { loadEpisodes(source, item) }
                     })
                 }
             }

@@ -8,7 +8,7 @@ import org.junit.Test
 /**
  * 菜单配置测试（番剧 App 版）。
  *
- * 原本这里是哔哩终端 16 项菜单的断言；改成番剧 App 后菜单只剩「番剧 / 搜索 / 设置」三项，
+ * 原本这里是哔哩终端 16 项菜单的断言；改成番剧 App 后菜单只剩「番剧 / 追番 / 搜索 / 设置」四项，
  * 测试同步收敛，继续盯住：默认项、固定项齐全、旧配置（含已删除的 B 站 key）降级、容错解析。
  */
 class MenuConfigTest {
@@ -17,9 +17,10 @@ class MenuConfigTest {
 
     @Test
     fun defaultEnabled_matchesSpec() {
-        // 可选私有项（OPTIONAL_ITEMS）在私有构建里会追加；公开构建里是空列表。
+        // 「我的追番」（follow）排在「番剧」之后；可选私有项（OPTIONAL_ITEMS）在私有构建里
+        // 会追加，公开构建里是空列表。
         assertEquals(
-            fixed + MenuConfig.OPTIONAL_ITEMS + MenuConfig.EXIT,
+            listOf("recommend", MenuConfig.FOLLOW) + fixed.drop(1) + MenuConfig.OPTIONAL_ITEMS + MenuConfig.EXIT,
             MenuConfig.DEFAULT_ENABLED
         )
     }
@@ -101,7 +102,11 @@ class MenuConfigTest {
             readBoolean = { null },
             writeString = { _, value -> written = value }
         )
-        assertEquals(listOf("settings", "recommend", "search") + MenuConfig.OPTIONAL_ITEMS + MenuConfig.EXIT, result)
+        // follow 是老用户配置里没有的新项：没保存过菜单配置时按规范顺序回填在 recommend 之后
+        assertEquals(
+            listOf("settings", "recommend", MenuConfig.FOLLOW, "search") + MenuConfig.OPTIONAL_ITEMS + MenuConfig.EXIT,
+            result
+        )
         assertEquals(MenuConfig.serialize(result), written)
         assertTrue("用户顺序被保留", result.first() == "settings")
     }

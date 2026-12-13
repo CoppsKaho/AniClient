@@ -7,6 +7,7 @@ import com.RobinNotBad.BiliClient.BiliTerminal
 import com.RobinNotBad.BiliClient.BuildConfig
 import com.RobinNotBad.BiliClient.R
 import com.RobinNotBad.BiliClient.activity.FeedbackActivity
+import com.RobinNotBad.BiliClient.activity.anime.AnimeRuleActivity
 import com.RobinNotBad.BiliClient.activity.feedback.FeedbackListActivity
 import com.RobinNotBad.BiliClient.activity.file.FileBrowserActivity
 import com.RobinNotBad.BiliClient.activity.settings.login.AccountAuditActivity
@@ -87,6 +88,13 @@ object SettingsIndex {
         list += Entry(text(R.string.settingtext_settingmainactivity_001), text(R.string.settingtext_settingmainactivity_002)) { a ->
             a.startActivity(Intent(a, SettingPlayerChooseActivity::class.java))
         }
+        // 「番剧源管理」（26.12.13）：设置页与搜索页各有一个入口，搜索索引也收录一份，
+        // 免得「导入番剧源」只能在设置页里翻出来。
+        list += Entry(
+            BiliTerminal.context!!.getString(R.string.anime_page_rules),
+            BiliTerminal.context!!.getString(R.string.anime_rules_entry_desc),
+            "番剧源 播放源 规则 Kazumi 导入 采集站"
+        ) { a -> a.startActivity(Intent(a, AnimeRuleActivity::class.java)) }
         list += Entry(groupAccount, text(R.string.settingtext_settingmainactivity_004)) { a -> openGroup(a, "account", groupAccount) }
         list += Entry(groupUi, text(R.string.settingtext_settingmainactivity_006)) { a -> openGroup(a, "ui", groupUi) }
         list += Entry(groupContent, text(R.string.settingtext_settingmainactivity_008)) { a -> openGroup(a, "content", groupContent) }

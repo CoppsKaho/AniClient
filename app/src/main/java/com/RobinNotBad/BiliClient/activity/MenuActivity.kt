@@ -1,5 +1,6 @@
 package com.RobinNotBad.BiliClient.activity
 
+import com.RobinNotBad.BiliClient.activity.anime.AnimeFollowActivity
 import com.RobinNotBad.BiliClient.activity.anime.AnimeHomeActivity
 import com.RobinNotBad.BiliClient.activity.anime.AnimeSearchActivity
 import com.RobinNotBad.BiliClient.util.UiText
@@ -86,6 +87,7 @@ class MenuActivity : BaseActivity() {
     companion object {
         val btnNames: Map<String, Pair<String, Class<out InstanceActivity>>> = LinkedHashMap<String, Pair<String, Class<out InstanceActivity>>>().apply {
             put("recommend", Pair(UiText.of("番剧"), AnimeHomeActivity::class.java))
+            put(MenuConfig.FOLLOW, Pair(UiText.of("追番"), AnimeFollowActivity::class.java))
             put("search", Pair(UiText.of("搜索"), AnimeSearchActivity::class.java))
             put("settings", Pair(UiText.of("设置"), SettingMainActivity::class.java))
         }
@@ -711,6 +713,7 @@ class MenuActivity : BaseActivity() {
      */
     private fun iconFor(btn: String): Int = when (btn) {
         "recommend" -> R.drawable.icon_menu_home
+        MenuConfig.FOLLOW -> R.drawable.icon_menu_follow
         "short_video" -> R.drawable.icon_menu_short
         "popular" -> R.drawable.icon_menu_flame
         "ranking" -> R.drawable.icon_menu_bars

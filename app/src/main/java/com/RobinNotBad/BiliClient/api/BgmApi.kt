@@ -100,6 +100,30 @@ object BgmApi {
 
     fun parseSearch(root: JSONObject?, limit: Int, offset: Int): SearchPage {
         if (root == null) throw IOException("bgm 搜索返回为空")
+        return parsePage(root, limit, offset)
+    }
+
+    // ------------------------------------------------------------------ 排行榜
+
+    /**
+     * 评分排行榜（bgm.tv 浏览接口 `GET /v0/subjects?type=2&sort=rank`）。
+     *
+     * 和搜索返回的是同一种 `{total, limit, offset, data}` 分页结构，所以直接复用 [SearchPage]；
+     * `total` 这里是全站动画条目总数（约 9k），不是命中数。条目里带完整 `rating`
+     * （score / rank / total），卡片能直接显示评分与名次。
+     */
+    fun ranking(offset: Int = 0, limit: Int = SEARCH_LIMIT): SearchPage {
+        val path = "/v0/subjects?type=2&sort=rank&limit=$limit&offset=$offset"
+        return parseRanking(getJson(path), limit, offset)
+    }
+
+    fun parseRanking(root: JSONObject?, limit: Int, offset: Int): SearchPage {
+        if (root == null) throw IOException("bgm 排行榜返回为空")
+        return parsePage(root, limit, offset)
+    }
+
+    /** 搜索 / 排行榜共用的分页解析：`data` 是 subject 数组，`total` 决定还有没有下一页。 */
+    private fun parsePage(root: JSONObject, limit: Int, offset: Int): SearchPage {
         val items = ArrayList<BgmSubject>()
         val data = root.optJSONArray("data")
         if (data != null) {

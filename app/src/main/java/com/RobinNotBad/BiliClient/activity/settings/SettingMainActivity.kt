@@ -12,6 +12,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.RobinNotBad.BiliClient.BiliTerminal
 import com.RobinNotBad.BiliClient.R
+import com.RobinNotBad.BiliClient.activity.anime.AnimeRuleActivity
 import com.RobinNotBad.BiliClient.activity.base.InstanceActivity
 import com.RobinNotBad.BiliClient.util.OptionalFeatures
 import com.google.android.material.card.MaterialCardView
@@ -92,6 +93,7 @@ class SettingMainActivity : InstanceActivity() {
     private fun buildGroups() {
         // 番剧 App：去掉「账号与登录」「通知设置」两个纯 B 站分组（登录已不需要，消息通知也没有来源）。
         buildPlayerGroup()
+        buildAnimeGroup()
         buildUIGroup()
         buildContentGroup()
         buildBangumiGroup()
@@ -149,6 +151,22 @@ class SettingMainActivity : InstanceActivity() {
             // SettingsKeys.PLAYER 键，两者只是字面量碰巧相同，别顺手替换。
             "player",
             SettingPlayerChooseActivity::class.java
+        )
+    }
+
+    /**
+     * 「番剧源管理」入口（26.12.13）。
+     *
+     * 原先只在番剧首页有按钮；首页改成排行榜后，源管理挪到设置页（搜索页也留了一份入口），
+     * 这里点进去直接是 [com.RobinNotBad.BiliClient.activity.anime.AnimeRuleActivity]。
+     */
+    private fun buildAnimeGroup() {
+        addGroup(
+            R.drawable.icon_setting_bangumi,
+            getString(R.string.anime_page_rules),
+            getString(R.string.anime_rules_entry_desc),
+            "anime_rules",
+            AnimeRuleActivity::class.java
         )
     }
 

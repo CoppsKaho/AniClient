@@ -186,6 +186,11 @@
             android:label="@string/anime_page_home"
             android:screenOrientation="locked" />
         <activity
+            android:name=".activity.anime.AnimeFollowActivity"
+            android:exported="false"
+            android:label="@string/anime_page_follow"
+            android:screenOrientation="locked" />
+        <activity
             android:name=".activity.anime.AnimeSearchActivity"
             android:exported="false"
             android:label="@string/anime_page_search"

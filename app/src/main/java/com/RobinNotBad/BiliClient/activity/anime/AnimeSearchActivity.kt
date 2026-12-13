@@ -19,6 +19,8 @@ import com.RobinNotBad.BiliClient.util.MsgUtil
 
 /**
  * 番剧搜索页：关键词走 bgm.tv 搜索，结果列表点进详情页。
+ *
+ * 右上角还有「番剧源管理」入口（设置页里也有一份）。
  */
 class AnimeSearchActivity : InstanceActivity() {
 
@@ -40,6 +42,10 @@ class AnimeSearchActivity : InstanceActivity() {
             recycler.adapter = adapter
 
             findViewById<TextView>(R.id.btn_search).setOnClickListener { doSearch() }
+            // 番剧源管理入口：设置页里也有一份，搜索页这份方便「搜不到就先去加源」。
+            findViewById<TextView>(R.id.btn_rules).setOnClickListener {
+                startActivity(Intent(this, AnimeRuleActivity::class.java))
+            }
             edit.setOnEditorActionListener { _, actionId, _ ->
                 if (actionId == EditorInfo.IME_ACTION_SEARCH) {
                     doSearch()

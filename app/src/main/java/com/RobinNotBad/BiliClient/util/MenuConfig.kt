@@ -10,11 +10,6 @@ package com.RobinNotBad.BiliClient.util
  */
 object MenuConfig {
 
-    /** 全量菜单 key，顺序即默认展示顺序（对应 MenuActivity.btnNames 的全部 key）。 */
-    private val BASE_ITEMS = listOf(
-        "recommend", "search", "settings"
-    )
-
     /**
      * 可选菜单 key：只有带私有功能的构建才有，由 [OptionalFeatures] 反射问出来（详见
      * `docs/optional-features.md`）。公共构建里恒为空列表 —— 于是 ALL_ITEMS / 默认值 /
@@ -38,6 +33,14 @@ object MenuConfig {
     const val BANGUMI = "bangumi"
 
     /**
+     * 「我的追番」菜单 key（26.12.13 新增，页面见 `activity/anime/AnimeFollowActivity`）。
+     *
+     * 这一段原先挂在番剧首页下方；首页改成 Bangumi 评分排行榜后，追番单独成页并进菜单。
+     * 对老用户回填一次（见 [ensureFollow]），否则升级后菜单里看不到自己的追番。
+     */
+    const val FOLLOW = "follow"
+
+    /**
      * 「电影」菜单 key（26.11.29 新增，反馈 #291，页面见 `activity/video/MovieActivity`）。
      *
      * 与 [BANGUMI] 同一条内容线：默认启用、对老用户回填一次（见 [ensureMovie]），
@@ -59,6 +62,11 @@ object MenuConfig {
      * 能排序、能关掉，**默认不启用**（[DEFAULT_ENABLED] 里不含它）。
      */
     const val RESUME = "resume"
+
+    /** 全量菜单 key，顺序即默认展示顺序（对应 MenuActivity.btnNames 的全部 key）。 */
+    private val BASE_ITEMS = listOf(
+        "recommend", FOLLOW, "search", "settings"
+    )
 
     /**
      * 「稍后再看」菜单 key（26.11.25 新增，页面见 `activity/user/WatchLaterActivity`）。
@@ -219,7 +227,8 @@ object MenuConfig {
     ): List<String> {
         val stored = loadStoredEnabled(readString, readBoolean, writeString, optionalItems)
         val withOptional = ensureOptionalItems(stored, optionalItems, readString, writeString)
-        return ensureExit(withOptional, readString, writeString)
+        val withFollow = ensureFollow(withOptional, readString, writeString)
+        return ensureExit(withFollow, readString, writeString)
     }
 
     /** 可选私有菜单项 [key] 的显隐保存标记键（"1"/"0"，缺省 = 没保存过）。 */
@@ -278,6 +287,25 @@ object MenuConfig {
         if (BANGUMI in enabled) return enabled
         if (!readString(SharedPreferencesUtil.MENU_BANGUMI_STATE).isNullOrBlank()) return enabled
         val completed = insertAtCanonicalPosition(enabled, BANGUMI)
+        writeString(SharedPreferencesUtil.MENU_ENABLED, serialize(completed))
+        return completed
+    }
+
+    /**
+     * 把「我的追番」（[FOLLOW]，26.12.13）补进启用列表——与 [ensureBangumi] 同一套判据。
+     *
+     * [SharedPreferencesUtil.MENU_FOLLOW_STATE] 被 [saveEnabled] 写过就说明用户动过菜单配置，
+     * 缺项即「他自己关掉的」，不再加回来；只有从没保存过才补，并按 [DEFAULT_ENABLED] 的
+     * 规范顺序排在「番剧」之后。
+     */
+    private fun ensureFollow(
+        enabled: List<String>,
+        readString: (String) -> String?,
+        writeString: (String, String) -> Unit
+    ): List<String> {
+        if (FOLLOW in enabled) return enabled
+        if (!readString(SharedPreferencesUtil.MENU_FOLLOW_STATE).isNullOrBlank()) return enabled
+        val completed = insertAtCanonicalPosition(enabled, FOLLOW)
         writeString(SharedPreferencesUtil.MENU_ENABLED, serialize(completed))
         return completed
     }
@@ -401,6 +429,8 @@ object MenuConfig {
         writeString(SharedPreferencesUtil.MENU_EXIT_STATE, if (EXIT in enabled) "1" else "0")
         // 同上，番剧分区的回填判据（见 ensureBangumi）
         writeString(SharedPreferencesUtil.MENU_BANGUMI_STATE, if (BANGUMI in enabled) "1" else "0")
+        // 同上，「我的追番」的回填判据（见 ensureFollow）
+        writeString(SharedPreferencesUtil.MENU_FOLLOW_STATE, if (FOLLOW in enabled) "1" else "0")
         // 同上，电影分区的回填判据（见 ensureMovie）
         writeString(SharedPreferencesUtil.MENU_MOVIE_STATE, if (MOVIE in enabled) "1" else "0")
         // 同上，可选私有项的回填判据（见 ensureOptionalItems）。逐项记：私有构建以后可能

@@ -27,18 +27,51 @@ import java.net.URLEncoder
  */
 object AnimekoRuleEngine {
 
-    /** 按关键词搜索，返回作品列表。 */
+    /**
+     * 按关键词搜索，返回作品列表。
+     *
+     * 采集站对关键词很挑：带季名、书名号、空格往往搜不到。这里按 Animeko 的
+     * `searchRemoveSpecial` / `searchUseOnlyFirstWord` 思路准备几个候选词，
+     * 依次尝试直到有结果为止（原始词优先，尽量保持精确）。
+     */
     fun search(rule: AnimekoRule, keyword: String): List<KazumiSearchItem> {
-        val encoded = URLEncoder.encode(keyword, "UTF-8")
-        val url = rule.searchUrl.replace("{keyword}", encoded)
-        val body = AnimeNet.get(url, rule.headers)
-        val results = when (rule.subjectFormat) {
-            "json-path-indexed" -> parseJsonSearch(rule, body, url)
-            "indexed" -> parseIndexedSearch(rule, body, url)
-            else -> parseASearch(rule, body, url)
+        var lastError: Exception? = null
+        for (candidate in keywordVariants(keyword)) {
+            try {
+                val encoded = URLEncoder.encode(candidate, "UTF-8")
+                val url = rule.searchUrl.replace("{keyword}", encoded)
+                val body = AnimeNet.get(url, rule.headers)
+                val results = when (rule.subjectFormat) {
+                    "json-path-indexed" -> parseJsonSearch(rule, body, url)
+                    "indexed" -> parseIndexedSearch(rule, body, url)
+                    else -> parseASearch(rule, body, url)
+                }
+                if (results.isNotEmpty()) return results
+            } catch (e: Exception) {
+                lastError = e
+            }
         }
-        if (results.isEmpty()) throw IOException("源「${rule.name}」没有搜到结果（选择器可能失效）")
-        return results
+        if (lastError != null) throw IOException("源「${rule.name}」搜索失败：${lastError.message}", lastError)
+        throw IOException("源「${rule.name}」没有搜到结果（选择器可能失效）")
+    }
+
+    /** 关键词候选：原文 → 去括号/标点 → 第一小节（空格或标点前）→ 去季名。按顺序去重。 */
+    fun keywordVariants(keyword: String): List<String> {
+        val raw = keyword.trim()
+        if (raw.isEmpty()) return emptyList()
+        val out = LinkedHashSet<String>()
+        out.add(raw)
+        // 去掉括号里的注释和标点：『葬送的芙莉莲 ～●●的魔法～』→『葬送的芙莉莲』
+        val noBracket = raw.replace(Regex("""[（(【\[「『].*?[）)】\]」』]"""), " ")
+            .replace(Regex("""[·・:：!！?？,，.。~～\-—–_'"]"""), " ")
+            .replace(Regex("""\s+"""), " ").trim()
+        if (noBracket.isNotEmpty()) out.add(noBracket)
+        val firstToken = noBracket.split(' ').firstOrNull()?.trim().orEmpty()
+        if (firstToken.isNotEmpty()) out.add(firstToken)
+        // 去掉「第二季 / 第2期 / Season 2」这类后缀
+        val noSeason = raw.replace(Regex("""\s*(第[一二三四五六七八九十0-9]+[季期]|Season\s*\d+|S\d+).*$""", RegexOption.IGNORE_CASE), "").trim()
+        if (noSeason.isNotEmpty()) out.add(noSeason)
+        return out.filter { it.isNotBlank() }
     }
 
     /** 拉取选集页，按线路分组返回剧集。 */

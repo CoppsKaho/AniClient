@@ -212,7 +212,13 @@ class AnimeDetailActivity : BaseActivity() {
         val intent = Intent(this, AnimeSourceActivity::class.java)
         intent.putExtra("subjectId", subjectId)
         intent.putExtra("title", subject?.displayName ?: displayTitle)
-        if (episode > 0) intent.putExtra("episode", episode)
+        // 中文源搜不到时用 Bangumi 原名再搜一次
+        subject?.name?.takeIf { it.isNotBlank() }?.let { intent.putExtra("titleAlt", it) }
+        if (episode > 0) {
+            intent.putExtra("episode", episode)
+            // 点剧集：自动按源优先级匹配，命中直接进播放器，不用手动选源
+            intent.putExtra("auto", true)
+        }
         startActivity(intent)
     }
 

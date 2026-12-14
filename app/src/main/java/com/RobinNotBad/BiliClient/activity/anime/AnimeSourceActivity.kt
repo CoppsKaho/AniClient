@@ -74,6 +74,13 @@ class AnimeSourceActivity : BaseActivity() {
     private var targetEpisode: Int = 0
     private var sources: List<Source> = emptyList()
 
+    /** 自动匹配播放：打开页面后按源优先级逐个尝试，命中就直接进播放器。 */
+    private var autoPlay = false
+    /** 备用标题（Bangumi 原名，中文源搜不到时用）。 */
+    private var altTitle = ""
+    @Volatile
+    private var autoCancelled = false
+
     private var currentSource: Source? = null
     private var currentResults: List<KazumiSearchItem> = emptyList()
     private var currentRoads: List<KazumiRoad> = emptyList()
@@ -81,7 +88,9 @@ class AnimeSourceActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         title = intent.getStringExtra("title") ?: ""
+        altTitle = intent.getStringExtra("titleAlt") ?: ""
         targetEpisode = intent.getIntExtra("episode", 0)
+        autoPlay = intent.getBooleanExtra("auto", false)
         asyncInflate(R.layout.activity_anime_source) { _, _ ->
             recycler = findViewById(R.id.recyclerView)
             statusTip = findViewById(R.id.statusTip)
@@ -89,7 +98,11 @@ class AnimeSourceActivity : BaseActivity() {
             adapter = RowAdapter(rows)
             recycler.adapter = adapter
             reloadSources()
-            showRules()
+            if (autoPlay && targetEpisode > 0) {
+                startAutoPlay()
+            } else {
+                showRules()
+            }
             autoRefreshSubscriptions()
         }
     }
@@ -111,8 +124,9 @@ class AnimeSourceActivity : BaseActivity() {
 
     private fun reloadSources() {
         val list = ArrayList<Source>()
-        KazumiRuleStore.load().forEach { list.add(Source.Kazumi(it)) }
+        // 有优先级的 Animeko 源排前面（按 tier 升序），Kazumi 规则没有优先级信息，排在后面
         AnimekoRuleStore.load().forEach { list.add(Source.Animeko(it)) }
+        KazumiRuleStore.load().forEach { list.add(Source.Kazumi(it)) }
         sources = list
     }
 
@@ -142,6 +156,131 @@ class AnimeSourceActivity : BaseActivity() {
         replaceRows(sources.map { source ->
             Row(source.name, source.subtitle) { searchWith(source) }
         })
+    }
+
+    // ------------------------------------------------------------- 自动匹配播放
+
+    private fun searchSource(source: Source, keyword: String): List<KazumiSearchItem> = when (source) {
+        is Source.Kazumi -> KazumiRuleEngine.search(source.rule, keyword)
+        is Source.Animeko -> AnimekoRuleEngine.search(source.rule, keyword)
+    }
+
+    private fun episodesSource(source: Source, url: String): List<KazumiRoad> = when (source) {
+        is Source.Kazumi -> KazumiRuleEngine.episodes(source.rule, url)
+        is Source.Animeko -> AnimekoRuleEngine.episodes(source.rule, url)
+    }
+
+    /**
+     * 详情页点了某一集：按源优先级（Animeko tier 升序，其次 Kazumi）逐个尝试，
+     * 搜索 → 选最像的结果 → 取对应集 → 嗅探直链 → 直接进播放器。
+     * 任何一个源失败就静默换下一个，全部失败才退回手动选源。
+     */
+    private fun startAutoPlay() {
+        mode = Mode.RULES
+        replaceRows(emptyList())
+        setTip(getString(R.string.anime_auto_matching))
+        val ordered = sources
+        val epWanted = targetEpisode
+        val titles = listOf(title, altTitle).filter { it.isNotBlank() }.distinct()
+        if (ordered.isEmpty()) {
+            setTip(getString(R.string.anime_source_no_rules))
+            return
+        }
+        CenterThreadPool.run {
+            var index = 0
+            for (source in ordered) {
+                if (autoCancelled) return@run
+                index++
+                runOnUiThread {
+                    if (!autoCancelled) setTip(getString(R.string.anime_auto_trying, index, ordered.size, source.name))
+                }
+                try {
+                    var matched: KazumiSearchItem? = null
+                    for (keyword in titles) {
+                        val results = try {
+                            searchSource(source, keyword)
+                        } catch (e: Exception) {
+                            Logu.w("AnimeSource", "自动匹配：${source.name} 搜「$keyword」失败：" + e.message)
+                            continue
+                        }
+                        matched = pickBestMatch(results, titles)
+                        if (matched != null) break
+                    }
+                    if (matched == null) continue
+                    val roads = episodesSource(source, matched.url)
+                    val flat = roads.flatMap { it.episodes }
+                    val episode = flat.firstOrNull { parseEpisodeNumber(it.title) == epWanted } ?: continue
+                    val played = resolveAndPlay(source, episode)
+                    if (played) return@run
+                } catch (e: Exception) {
+                    Logu.w("AnimeSource", "自动匹配：${source.name} 失败：" + e.message)
+                }
+            }
+            runOnUiThread {
+                if (autoCancelled) return@runOnUiThread
+                showRules()
+                setTip(getString(R.string.anime_auto_failed))
+            }
+        }
+    }
+
+    /**
+     * 从搜索结果里挑最像任一候选标题的条目：名字（去空格/标点、忽略大小写）完全相同最好，
+     * 互相包含次之；都不沾边的当作搜错作品，返回 null 让自动匹配换下一个源。
+     */
+    private fun pickBestMatch(results: List<KazumiSearchItem>, keywords: List<String>): KazumiSearchItem? {
+        val keys = keywords.map { normalizeName(it) }.filter { it.isNotEmpty() }
+        if (keys.isEmpty()) return null
+        var best: KazumiSearchItem? = null
+        var bestScore = Int.MAX_VALUE
+        for (item in results) {
+            val name = normalizeName(item.title)
+            if (name.isEmpty()) continue
+            var score = Int.MAX_VALUE
+            for (key in keys) {
+                val s = when {
+                    name == key -> 0
+                    name.contains(key) || key.contains(name) -> 1000 + Math.abs(name.length - key.length)
+                    else -> continue
+                }
+                if (s < score) score = s
+            }
+            if (score < bestScore) {
+                bestScore = score
+                best = item
+            }
+        }
+        return best
+    }
+
+    private fun normalizeName(text: String): String =
+        text.lowercase().replace(Regex("""[\s·・:：!！?？,，.。~～\-—–_'"「」『』【】（）()]"""), "")
+
+    /**
+     * 在后台线程解析播放地址并打开播放器；失败直接抛异常，由调用方决定提示还是换源。
+     * 返回 true 表示已经启动播放页（自动匹配模式下同时关掉选源页，返回键直接回详情）。
+     */
+    private fun resolveAndPlay(source: Source, episode: KazumiEpisode): Boolean {
+        val headers = when (source) {
+            is Source.Kazumi -> source.rule.headers
+            is Source.Animeko -> source.rule.headers + source.rule.videoHeaders
+        }
+        val result = VideoSniffer.resolvePlayUrl(episode.url, headers)
+        val danmakuPath = tryFetchDanmaku(source, episode)
+        runOnUiThread {
+            setTip(null)
+            val intent = Intent(this, PlayerActivity::class.java)
+            intent.putExtra("url", result.url)
+            intent.putExtra("title", episode.title)
+            intent.putExtra("danmaku", danmakuPath ?: "")
+            // 采集站 CDN 基本都做防盗链：缺 Referer → 403 → IJK 报 -10000。
+            // 播放器的 PlayerRequestPolicy 对「第三方片源」只认这两个 extra。
+            intent.putExtra("third_party_referer", result.referer)
+            intent.putExtra("third_party_user_agent", userAgentOf(source))
+            startActivity(intent)
+            if (autoPlay) finish()
+        }
+        return true
     }
 
     private fun searchWith(source: Source) {
@@ -227,24 +366,7 @@ class AnimeSourceActivity : BaseActivity() {
         setTip(getString(R.string.anime_play_loading))
         CenterThreadPool.run {
             try {
-                val headers = when (source) {
-                    is Source.Kazumi -> source.rule.headers
-                    is Source.Animeko -> source.rule.headers + source.rule.videoHeaders
-                }
-                val result = VideoSniffer.resolvePlayUrl(episode.url, headers)
-                val danmakuPath = tryFetchDanmaku(source, episode)
-                runOnUiThread {
-                    setTip(null)
-                    val intent = Intent(this, PlayerActivity::class.java)
-                    intent.putExtra("url", result.url)
-                    intent.putExtra("title", episode.title)
-                    intent.putExtra("danmaku", danmakuPath ?: "")
-                    // 采集站 CDN 基本都做防盗链：缺 Referer → 403 → IJK 报 -10000。
-                    // 播放器的 PlayerRequestPolicy 对「第三方片源」只认这两个 extra。
-                    intent.putExtra("third_party_referer", result.referer)
-                    intent.putExtra("third_party_user_agent", userAgentOf(source))
-                    startActivity(intent)
-                }
+                resolveAndPlay(source, episode)
             } catch (e: Exception) {
                 Logu.e("AnimeSource", "解析播放失败：" + e.message)
                 runOnUiThread {
@@ -312,6 +434,12 @@ class AnimeSourceActivity : BaseActivity() {
     }
 
     override fun onBackPressed() {
+        if (autoPlay) {
+            autoCancelled = true
+            autoPlay = false
+            finish()
+            return
+        }
         when (mode) {
             Mode.RULES -> super.onBackPressed()
             Mode.RESULTS -> showRules()

@@ -4298,6 +4298,9 @@
     <string name="anime_follow_remove">取消追番</string>
     <string name="anime_follow_action">追番</string>
     <string name="anime_play_loading">正在解析播放源…</string>
+    <string name="anime_auto_matching">正在按优先级匹配播放源…</string>
+    <string name="anime_auto_trying">正在匹配（%1$d/%2$d）：%3$s</string>
+    <string name="anime_auto_failed">自动匹配没有找到可播放的源，请手动选择</string>
     <string name="anime_play_failed">解析播放源失败：%1$s</string>
     <string name="anime_score_fmt">%1$s 分</string>
     <string name="anime_rank_fmt">No.%1$d</string>

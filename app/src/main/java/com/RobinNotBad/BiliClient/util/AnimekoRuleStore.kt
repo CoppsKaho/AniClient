@@ -1,5 +1,6 @@
 package com.RobinNotBad.BiliClient.util
 
+import com.RobinNotBad.BiliClient.model.AnimekoApiConfig
 import com.RobinNotBad.BiliClient.model.AnimekoRule
 import org.json.JSONArray
 import org.json.JSONObject
@@ -8,8 +9,8 @@ import org.json.JSONObject
  * Animeko 数据源存储（SharedPreferences + JSON 数组），与 [KazumiRuleStore] 平行。
  *
  * 导入接受三种文本：Animeko 订阅整包 `{"mediaSources":[…]}`、单条源对象、源的 JSON 数组；
- * 同名的源导入时覆盖。只落盘本应用实际用到的字段，`json-api` / 新版请求式配置在解析阶段
- * 已被 [AnimekoRule.fromJson] 过滤掉。
+ * 同名的源导入时覆盖。支持 `web-selector` 与 `json-api` 两种源，`rss` 等类型在解析阶段
+ * 已被 [AnimekoRule.fromJson] 过滤掉；json-api 的完整配置以嵌套对象落盘。
  */
 object AnimekoRuleStore {
 
@@ -68,7 +69,7 @@ object AnimekoRuleStore {
             if (!rule.unsupported) parsed.add(rule)
         }
         if (parsed.isEmpty()) {
-            throw IllegalArgumentException("没有解析到可用的 Animeko 源（仅支持 web-selector 网页源）")
+            throw IllegalArgumentException("没有解析到可用的 Animeko 源（仅支持 web-selector 与 json-api）")
         }
 
         val existing = load().toMutableList()
@@ -120,6 +121,13 @@ object AnimekoRuleStore {
                     put("videoReferer", r.videoReferer)
                     put("videoUserAgent", r.videoUserAgent)
                     put("videoCookies", r.videoCookies)
+                    put("factoryId", r.factoryId)
+                    put("searchRemoveSpecial", r.searchRemoveSpecial)
+                    put("searchUseOnlyFirstWord", r.searchUseOnlyFirstWord)
+                    put("searchUseSubjectNamesCount", r.searchUseSubjectNamesCount)
+                    put("matchChannelName", r.matchChannelName)
+                    put("requestInterval", r.requestInterval)
+                    r.api?.let { put("api", it.toJson()) }
                 }
             )
         }
@@ -129,7 +137,13 @@ object AnimekoRuleStore {
     private fun toRule(obj: JSONObject): AnimekoRule? {
         val name = obj.optString("name", "")
         val searchUrl = obj.optString("searchUrl", "")
-        if (name.isBlank() || searchUrl.isBlank()) return null
+        val factoryId = obj.optString("factoryId", "web-selector").ifBlank { "web-selector" }
+        val api = if (factoryId == "json-api") {
+            obj.optJSONObject("api")?.let { AnimekoApiConfig.fromStored(it) } ?: return null
+        } else {
+            null
+        }
+        if (name.isBlank() || (searchUrl.isBlank() && api == null)) return null
         val headersObj = obj.optJSONObject("searchHeaders")
         val headers = HashMap<String, String>()
         if (headersObj != null) {
@@ -160,6 +174,13 @@ object AnimekoRuleStore {
             videoReferer = obj.optString("videoReferer", ""),
             videoUserAgent = obj.optString("videoUserAgent", ""),
             videoCookies = obj.optString("videoCookies", ""),
+            factoryId = factoryId,
+            api = api,
+            searchRemoveSpecial = obj.optBoolean("searchRemoveSpecial", true),
+            searchUseOnlyFirstWord = obj.optBoolean("searchUseOnlyFirstWord", true),
+            searchUseSubjectNamesCount = obj.optInt("searchUseSubjectNamesCount", 1).coerceAtLeast(1),
+            matchChannelName = obj.optString("matchChannelName", ""),
+            requestInterval = obj.optLong("requestInterval", 0L),
         )
     }
 }

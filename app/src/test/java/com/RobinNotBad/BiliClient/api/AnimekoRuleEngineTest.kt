@@ -1,6 +1,7 @@
 package com.RobinNotBad.BiliClient.api
 
 import com.RobinNotBad.BiliClient.model.AnimekoRule
+import com.RobinNotBad.BiliClient.model.KazumiRoad
 import com.RobinNotBad.BiliClient.util.AnimekoJsonPath
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -85,8 +86,10 @@ class AnimekoRuleEngineTest {
         assertEquals("https://example.com/", indexedRule.videoReferer)
         assertEquals("quality=1080", indexedRule.videoCookies)
 
-        // json-api 不支持
+        // json-api 缺少 searchConfig 时跳过
         assertNull(AnimekoRule.fromJson(JSONObject("""{"factoryId":"json-api","arguments":{}}""")))
+        // rss 等其它类型跳过
+        assertNull(AnimekoRule.fromJson(JSONObject("""{"factoryId":"rss","arguments":{}}""")))
         // 新版请求式配置（search/subject 两段式）跳过
         assertNull(
             AnimekoRule.fromJson(
@@ -158,6 +161,133 @@ class AnimekoRuleEngineTest {
         assertEquals(2, roads[0].episodes.size)
         assertEquals("第2话", roads[0].episodes[1].title)
         assertEquals("https://www.example.com/v/1-1-2.html", roads[0].episodes[1].url)
+    }
+
+    @Test
+    fun `搜索_a格式取title属性并应用链接模板`() {
+        val aRule = rule(
+            """
+            {
+              "factoryId":"web-selector","version":2,
+              "arguments":{"name":"A格式源","searchConfig":{
+                "searchUrl":"https://ex.test/search?wd={keyword}",
+                "rawBaseUrl":"https://ex.test",
+                "subjectFormatId":"a",
+                "selectorSubjectFormatA":{"selectLists":"a.result","linkTemplate":"/detail{value}","id":"a"},
+                "channelFormatId":"no-channel",
+                "selectorChannelFormatNoChannel":{"selectEpisodes":"a.ep","matchEpisodeSortFromName":"第\\s*(?<ep>.+)\\s*[话集]"}
+              }}
+            }
+            """.trimIndent()
+        )
+        val html = """<a class="result" href="/v/1" title="标题优先">链接文字</a><a class="result" href="/v/2">无 title</a>"""
+        val items = AnimekoRuleEngine.parseASearch(aRule, html, "https://ex.test/search")
+        assertEquals(2, items.size)
+        assertEquals("标题优先", items[0].title)
+        assertEquals("https://ex.test/detail/v/1", items[0].url)
+        assertEquals("无 title", items[1].title)
+    }
+
+    @Test
+    fun `搜索_indexed格式应用链接模板`() {
+        val indexedWithTpl = rule(
+            """
+            {
+              "factoryId":"web-selector","arguments":{"name":"模板源","searchConfig":{
+                "searchUrl":"https://ex.test/s?wd={keyword}","rawBaseUrl":"https://ex.test",
+                "subjectFormatId":"indexed",
+                "selectorSubjectFormatIndexed":{"selectNames":".name","selectLinks":".link","linkTemplate":"/detail/{value}"},
+                "channelFormatId":"no-channel",
+                "selectorChannelFormatNoChannel":{"selectEpisodes":"a.ep"}
+              }}
+            }
+            """.trimIndent()
+        )
+        val html = """<div class="name">A</div><a class="link" href="12.html">go</a>"""
+        val items = AnimekoRuleEngine.parseIndexedSearch(indexedWithTpl, html, "https://ex.test/s")
+        assertEquals("A", items[0].title)
+        assertEquals("https://ex.test/detail/12.html", items[0].url)
+    }
+
+    @Test
+    fun `选集_线路名按matchChannelName命名组截断`() {
+        val groupRule = rule(
+            """
+            {
+              "factoryId":"web-selector","arguments":{"name":"线路正则源","searchConfig":{
+                "searchUrl":"https://ex.test/s?wd={keyword}","rawBaseUrl":"https://ex.test",
+                "subjectFormatId":"a","selectorSubjectFormatA":{"selectLists":"a.result"},
+                "channelFormatId":"index-grouped",
+                "selectorChannelFormatFlattened":{
+                  "selectChannelNames":"div.source-name",
+                  "matchChannelName":"^(?<ch>.+?)(?:\\s*\\d+)?$",
+                  "selectEpisodeLists":"div.eps",
+                  "selectEpisodesFromList":"a",
+                  "matchEpisodeSortFromName":"第\\s*(?<ep>.+)\\s*[话集]"
+                }
+              }}
+            }
+            """.trimIndent()
+        )
+        val html = """
+            <div class="source-name">高清线路1</div>
+            <div class="source-name">线路B</div>
+            <div class="source-name"></div>
+            <div class="eps"><a href="/p/1">第1话</a><a href="/p/2">第2话</a></div>
+            <div class="eps"><a href="/q/1">第1话</a></div>
+        """.trimIndent()
+        val roads = AnimekoRuleEngine.parseEpisodes(groupRule, html, "https://ex.test/detail/1")
+        // 第三个线路名为空被过滤，前两条线路名按正则的 ch 组截断
+        assertEquals(2, roads.size)
+        assertEquals("高清线路", roads[0].name)
+        assertEquals("线路B", roads[1].name)
+        assertEquals("https://ex.test/p/2", roads[0].episodes[1].url)
+    }
+
+    @Test
+    fun `集号正则无命名组时用整段文本并且电影特判为1`() {
+        val movieRule = rule(
+            """
+            {
+              "factoryId":"web-selector","arguments":{"name":"电影源","searchConfig":{
+                "searchUrl":"https://ex.test/s?wd={keyword}","rawBaseUrl":"https://ex.test",
+                "subjectFormatId":"a","selectorSubjectFormatA":{"selectLists":"a.result"},
+                "channelFormatId":"no-channel",
+                "selectorChannelFormatNoChannel":{
+                  "selectEpisodes":"a.ep","matchEpisodeSortFromName":"(\\d+)"
+                }
+              }}
+            }
+            """.trimIndent()
+        )
+        val html = """<a class="ep" href="/m">正片</a><a class="ep" href="/n">高清版</a><a class="ep" href="/k">第7话</a>"""
+        val roads = AnimekoRuleEngine.parseEpisodes(movieRule, html, "https://ex.test/detail")
+        assertEquals("第1话", roads[0].episodes[0].title)
+        assertEquals("第1话", roads[0].episodes[1].title)
+        assertEquals(1, roads[0].episodes[0].sort)
+        assertEquals(7, AnimekoRuleEngine.extractSort("(\\d+)", "第7话"))
+    }
+
+    @Test
+    fun `json-api跨季连号时按首集号折算集数`() {
+        // AniWatch 第二季实测站点 number 为 29..38，第一季为 1..28
+        val roads = listOf(
+            KazumiRoad("线路1", listOf(
+                com.RobinNotBad.BiliClient.model.KazumiEpisode("29 那我们走吧", "https://x/29", sort = 29),
+                com.RobinNotBad.BiliClient.model.KazumiEpisode("30 南方勇者", "https://x/30", sort = 30),
+            ))
+        )
+        assertEquals(null, AnimekoRuleEngine.matchEpisode(roads, 1, allowOffset = false))
+        assertEquals("https://x/29", AnimekoRuleEngine.matchEpisode(roads, 1, allowOffset = true)?.url)
+        assertEquals("https://x/30", AnimekoRuleEngine.matchEpisode(roads, 2, allowOffset = true)?.url)
+        // 普通从 1 编号的条目不受影响
+        val normal = listOf(
+            KazumiRoad("线路1", listOf(
+                com.RobinNotBad.BiliClient.model.KazumiEpisode("第1话", "https://x/1", sort = 1),
+                com.RobinNotBad.BiliClient.model.KazumiEpisode("第2话", "https://x/2", sort = 2),
+            ))
+        )
+        assertEquals("https://x/1", AnimekoRuleEngine.matchEpisode(normal, 1, allowOffset = true)?.url)
     }
 
     @Test

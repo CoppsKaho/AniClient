@@ -3848,8 +3848,25 @@ class PlayerActivity : Activity(), IMediaPlayer.OnPreparedListener, OptionalFeat
             secure = url.startsWith("https://", ignoreCase = true),
             cookies = SharedPreferencesUtil.getString(SharedPreferencesUtil.cookies, ""),
             thirdPartyReferer = intent.getStringExtra("third_party_referer"),
-            thirdPartyUserAgent = intent.getStringExtra("third_party_user_agent")
+            thirdPartyUserAgent = intent.getStringExtra("third_party_user_agent"),
+            thirdPartyHeaders = parseThirdPartyHeaders(intent.getStringExtra("third_party_headers"))
         )
+    }
+
+    /** 片源规则给的额外请求头（JSON 对象字符串）；解析失败就当没给，不影响播放。 */
+    private fun parseThirdPartyHeaders(raw: String?): Map<String, String>? {
+        if (raw.isNullOrBlank()) return null
+        return try {
+            val obj = org.json.JSONObject(raw)
+            val out = LinkedHashMap<String, String>()
+            for (key in obj.keys()) {
+                val value = obj.optString(key, "")
+                if (value.isNotBlank()) out[key] = value
+            }
+            out.ifEmpty { null }
+        } catch (e: Exception) {
+            null
+        }
     }
 
     private fun MPPrepare(nowurl: String) {

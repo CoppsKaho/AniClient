@@ -18,6 +18,13 @@
 
 ## 1. 当前版本状态
 
+- **26.12.26 Animeko 数据源按 6.4.1 对齐并内置官方订阅（用户需求，L0 本地 JVM 部分通过 / 待 GitHub CI 与真机）**：
+  - **照搬行为**：`web-selector` 关键词改走 Animeko `MediaListFilters.removeSpecials`（删剧场版等标记词、`Re：` 掩码保留、满 2 个非特殊字符后替换特殊字符）并默认只取首词；默认请求 UA 改为 Animeko 的 Ktor 浏览器 UA、按搜索格式发 `Accept`；`a` 格式优先取 `title` 属性、`indexed` 支持 `linkTemplate`（只作用于搜索结果，不作用于选集链接）、线路名支持 `matchChannelName` 命名组 `ch`、`selectEpisodeLinksFromList` 按下标取链接、集号正则无 `ep` 组时按 Animeko 取整段匹配文本并对电影/分辨率特判置 1。
+  - **新增 `json-api`**：新增 `AnimekoApiConfig` + `AnimekoApiEngine` + `AnimekoTemplate`，支持 GET/POST、换行式 `headers`、三种变量转义与 URL 反解、`strict JSON` 请求体校验、`grouped`/`no-channel`/`declared` 线路、`typeMapping` 与 `play` 阶段直链提取（`fallbackToFirstCandidate`、视频头仅含播放器所需 UA/Referer/videoHeaders，不把接口密钥发给 CDN）。`json-api` 播放绕过 `VideoSniffer` 直接交给播放器；`PlayerRequestPolicy` 支持 `third_party_headers` 且仍不把 B 站 Cookie 发给第三方。
+  - **集号匹配**：`KazumiEpisode` 增加 `sort`；`AnimekoRuleEngine.matchEpisode` 先精确匹配集号，再对 json-api 条目在起点大于 1（如 AniWatch 第二季从 29 集连号）时按首集号折算序号。
+  - **内置源**：把 Animeko 6.4.1 APK 默认订阅 `https://sub.creamycake.org/v1/css1.json` 快照（25 源：23 `web-selector` + 2 `json-api`）打进 `assets/animeko_css1.json`；`AnimekoDefaultSources.ensureInstalled` 首次进番剧源管理/选源页时幂等导入并登记订阅（之后走既有 12 小时自动刷新），用户删源后不恢复。`bt1.json` 是 `rss` BT 源，本 App 不支持、不内置。
+  - **L0 证据**：本机 `kotlinc`（embedded 2.0.0）纯 JVM 编译 `AnimekoRuleEngineTest`、`AnimekoApiEngineTest`、`AnimekoKeywordsTest`、`AnimekoBundledSourcesTest`（27 例）与 `AnimekoRuleStoreTest`、`PlayerRequestPolicyTest`（13 例）共 40 例全部通过；接口实测 AniWatch 中文搜索 → 剧集 → 播放返回 `video_url` 并可 `206 video/mp4` 拉流。`稀饭动漫 Next` 的 API 域名从本机网络请求超时，需真机网络复测。
+  - **未验证（L2，交人工）**：见 `docs/review/l2-pending.md` §CV——内置 25 源导入与订阅更新、点剧集自动匹配、AniWatch 真机播放、Cloudflare/明文源已知失败提示。
 - **26.12.09 缓存下载加「断线自动重连 + 自动重试」，网络抖一下不再整任务失败（用户需求，L0 已验）**：
   - **现象**：用户提需求「增加缓存下载的稳定性：通过中断自动重连和自动重试的功能」。当时单连接下载（`DownloadService.downFileSpeedSingle`）一次 `IOException` 就返回 `ERR_NETWORK`，候选线路循环（`downFile`）只走一遍且只对 `ERR_NETWORK` 换线，所以网络抖动、CDN 短暂 5xx、连接超时、流传到一半断开，都会让整段缓存直接落失败态，用户得手动重试。
   - **口径（用户 26.12.09 拍板）**：断网时**等网络恢复**（最多 60 秒）而不是立刻放弃；只做**文件级原地续传**重连，不做「任务级重新取流重排」；设置里加**开关，默认开**。

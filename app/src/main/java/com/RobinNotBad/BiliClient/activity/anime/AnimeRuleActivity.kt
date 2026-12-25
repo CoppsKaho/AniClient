@@ -19,6 +19,7 @@ import com.RobinNotBad.BiliClient.activity.file.FileBrowserActivity
 import com.RobinNotBad.BiliClient.api.AnimeNet
 import com.RobinNotBad.BiliClient.model.AnimekoRule
 import com.RobinNotBad.BiliClient.model.KazumiRule
+import com.RobinNotBad.BiliClient.util.AnimekoDefaultSources
 import com.RobinNotBad.BiliClient.util.AnimekoRuleStore
 import com.RobinNotBad.BiliClient.util.AnimekoSubscriptionRefresher
 import com.RobinNotBad.BiliClient.util.AnimekoSubscriptionStore
@@ -77,6 +78,7 @@ class AnimeRuleActivity : BaseActivity() {
             findViewById<TextView>(R.id.btn_import_file).setOnClickListener { pickFile() }
             findViewById<TextView>(R.id.btn_import_clip).setOnClickListener { importFromClipboard() }
             findViewById<TextView>(R.id.btn_refresh_subs).setOnClickListener { refreshSubscriptions(manual = true) }
+            AnimekoDefaultSources.ensureInstalled(this)
             refresh()
             autoRefreshSubscriptions()
         }
@@ -102,7 +104,7 @@ class AnimeRuleActivity : BaseActivity() {
             MsgUtil.showMsg(getString(R.string.anime_import_url_empty))
             return
         }
-        setTip("正在下载规则…")
+        setTip(getString(R.string.anime_rule_downloading))
         CenterThreadPool.run {
             try {
                 val text = fetchRuleText(raw)
@@ -269,9 +271,12 @@ class AnimeRuleActivity : BaseActivity() {
         } else {
             val subs = AnimekoSubscriptionStore.load()
             val subInfo = if (subs.isEmpty()) "" else {
-                " · 订阅 ${subs.size} 个（更新于 ${formatTime(subs.maxOf { it.updatedAt })}）"
+                " · " + getString(R.string.anime_rule_subs_info, subs.size, formatTime(subs.maxOf { it.updatedAt }))
             }
-            statusTip.text = "共 ${rules.size} 个番剧源（Kazumi ${rules.count { it is RuleRow.Kazumi }} · Animeko ${rules.count { it is RuleRow.Animeko }}）$subInfo，长按可删除"
+            val kazumiCount = rules.count { it is RuleRow.Kazumi }
+            val animekoCount = rules.count { it is RuleRow.Animeko }
+            statusTip.text = getString(R.string.anime_rule_status, rules.size, kazumiCount, animekoCount) + subInfo +
+                    getString(R.string.anime_rule_status_delete_hint)
             statusTip.visibility = View.VISIBLE
         }
     }
@@ -290,7 +295,8 @@ class AnimeRuleActivity : BaseActivity() {
 
         data class Animeko(val rule: AnimekoRule) : RuleRow() {
             override val title: String get() = rule.name
-            override val subtitle: String get() = "Animeko · 优先级 ${rule.tier}"
+            override val subtitle: String
+                get() = "Animeko · " + com.RobinNotBad.BiliClient.BiliTerminal.context!!.getString(R.string.anime_rule_priority, rule.tier)
             override fun remove() = AnimekoRuleStore.remove(rule.name)
         }
     }

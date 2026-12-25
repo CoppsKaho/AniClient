@@ -12,6 +12,7 @@ import com.RobinNotBad.BiliClient.R
 import com.RobinNotBad.BiliClient.activity.base.BaseActivity
 import com.RobinNotBad.BiliClient.activity.player.PlayerActivity
 import com.RobinNotBad.BiliClient.api.AnimeNet
+import com.RobinNotBad.BiliClient.api.AnimekoApiEngine
 import com.RobinNotBad.BiliClient.api.AnimekoRuleEngine
 import com.RobinNotBad.BiliClient.api.BilibiliDanmakuMatcher
 import com.RobinNotBad.BiliClient.api.DanmakuSourceApi
@@ -22,6 +23,7 @@ import com.RobinNotBad.BiliClient.model.KazumiEpisode
 import com.RobinNotBad.BiliClient.model.KazumiRoad
 import com.RobinNotBad.BiliClient.model.KazumiRule
 import com.RobinNotBad.BiliClient.model.KazumiSearchItem
+import com.RobinNotBad.BiliClient.util.AnimekoDefaultSources
 import com.RobinNotBad.BiliClient.util.AnimekoRuleStore
 import com.RobinNotBad.BiliClient.util.AnimekoSubscriptionRefresher
 import com.RobinNotBad.BiliClient.util.AnimekoSubscriptionStore
@@ -51,12 +53,19 @@ class AnimeSourceActivity : BaseActivity() {
         data class Kazumi(val rule: KazumiRule) : Source() {
             override val name: String get() = rule.name
             override val subtitle: String
-                get() = if (rule.deprecated) "Kazumi · 已废弃 · ${rule.version}" else "Kazumi · v${rule.version}"
+                get() = if (rule.deprecated) {
+                    "Kazumi · " + com.RobinNotBad.BiliClient.BiliTerminal.context!!
+                        .getString(R.string.anime_source_deprecated, rule.version)
+                } else {
+                    "Kazumi · v${rule.version}"
+                }
         }
 
         data class Animeko(val rule: AnimekoRule) : Source() {
             override val name: String get() = rule.name
-            override val subtitle: String get() = "Animeko · 优先级 ${rule.tier}"
+            override val subtitle: String
+                get() = "Animeko · " + com.RobinNotBad.BiliClient.BiliTerminal.context!!
+                    .getString(R.string.anime_rule_priority, rule.tier)
         }
     }
 
@@ -97,6 +106,7 @@ class AnimeSourceActivity : BaseActivity() {
             recycler.layoutManager = LinearLayoutManager(this)
             adapter = RowAdapter(rows)
             recycler.adapter = adapter
+            AnimekoDefaultSources.ensureInstalled(this)
             reloadSources()
             if (autoPlay && targetEpisode > 0) {
                 startAutoPlay()
@@ -152,7 +162,7 @@ class AnimeSourceActivity : BaseActivity() {
             replaceRows(emptyList())
             return
         }
-        setTip("共 ${sources.size} 个番剧源，选择一个检索「$title」")
+        setTip(getString(R.string.anime_source_rules_tip, sources.size, title))
         replaceRows(sources.map { source ->
             Row(source.name, source.subtitle) { searchWith(source) }
         })
@@ -208,8 +218,8 @@ class AnimeSourceActivity : BaseActivity() {
                     }
                     if (matched == null) continue
                     val roads = episodesSource(source, matched.url)
-                    val flat = roads.flatMap { it.episodes }
-                    val episode = flat.firstOrNull { parseEpisodeNumber(it.title) == epWanted } ?: continue
+                    val allowOffset = source is Source.Animeko && source.rule.factoryId == "json-api"
+                    val episode = AnimekoRuleEngine.matchEpisode(roads, epWanted, allowOffset) ?: continue
                     val played = resolveAndPlay(source, episode)
                     if (played) return@run
                 } catch (e: Exception) {
@@ -261,22 +271,43 @@ class AnimeSourceActivity : BaseActivity() {
      * 返回 true 表示已经启动播放页（自动匹配模式下同时关掉选源页，返回键直接回详情）。
      */
     private fun resolveAndPlay(source: Source, episode: KazumiEpisode): Boolean {
-        val headers = when (source) {
-            is Source.Kazumi -> source.rule.headers
-            is Source.Animeko -> source.rule.headers + source.rule.videoHeaders
+        val direct = (source as? Source.Animeko)?.rule?.takeIf { it.factoryId == "json-api" }?.let {
+            AnimekoApiEngine.resolvePlay(it, episode)
         }
-        val result = VideoSniffer.resolvePlayUrl(episode.url, headers)
+        val url: String
+        val referer: String
+        val extraHeaders: Map<String, String>
+        if (direct != null) {
+            url = direct.url
+            referer = direct.referer
+            extraHeaders = direct.headers
+        } else {
+            val headers = when (source) {
+                is Source.Kazumi -> source.rule.headers
+                is Source.Animeko -> source.rule.headers + source.rule.videoHeaders
+            }
+            val result = VideoSniffer.resolvePlayUrl(episode.url, headers)
+            url = result.url
+            referer = result.referer
+            extraHeaders = when (source) {
+                is Source.Animeko -> source.rule.videoHeaders
+                else -> emptyMap()
+            }
+        }
         val danmakuPath = tryFetchDanmaku(source, episode)
         runOnUiThread {
             setTip(null)
             val intent = Intent(this, PlayerActivity::class.java)
-            intent.putExtra("url", result.url)
+            intent.putExtra("url", url)
             intent.putExtra("title", episode.title)
             intent.putExtra("danmaku", danmakuPath ?: "")
             // 采集站 CDN 基本都做防盗链：缺 Referer → 403 → IJK 报 -10000。
-            // 播放器的 PlayerRequestPolicy 对「第三方片源」只认这两个 extra。
-            intent.putExtra("third_party_referer", result.referer)
+            // 播放器会接收规则声明的 Referer / UA / Cookie，以及 json-api 的自定义视频头。
+            intent.putExtra("third_party_referer", referer)
             intent.putExtra("third_party_user_agent", userAgentOf(source))
+            if (extraHeaders.isNotEmpty()) {
+                intent.putExtra("third_party_headers", org.json.JSONObject(extraHeaders).toString())
+            }
             startActivity(intent)
             if (autoPlay) finish()
         }
@@ -299,7 +330,7 @@ class AnimeSourceActivity : BaseActivity() {
                     if (results.isEmpty()) {
                         setTip(getString(R.string.anime_source_empty))
                     } else {
-                        setTip("「${source.name}」搜到 ${results.size} 个结果")
+                        setTip(getString(R.string.anime_source_results_tip, source.name, results.size))
                     }
                     replaceRows(results.map { item ->
                         Row(item.title, item.url) { loadEpisodes(source, item) }
@@ -338,14 +369,15 @@ class AnimeSourceActivity : BaseActivity() {
                     if (eps.isEmpty()) {
                         setTip(getString(R.string.anime_episode_empty))
                     } else {
-                        setTip("共 ${eps.size} 集，点击播放")
+                        setTip(getString(R.string.anime_source_episodes_tip, eps.size))
                     }
                     replaceRows(eps)
 
                     // 详情页点了某一集：源里能对上号就直接播那一集，不再让用户自己翻
                     if (targetEpisode > 0) {
                         val wanted = targetEpisode
-                        val matched = flat.firstOrNull { parseEpisodeNumber(it.title) == wanted }
+                        val allowOffset = source is Source.Animeko && source.rule.factoryId == "json-api"
+                        val matched = AnimekoRuleEngine.matchEpisode(roads, wanted, allowOffset)
                         if (matched != null) {
                             setTip(getString(R.string.anime_episode_source_tip, wanted))
                             playEpisode(source, matched)
@@ -379,9 +411,14 @@ class AnimeSourceActivity : BaseActivity() {
 
     private fun userAgentOf(source: Source): String = when (source) {
         is Source.Kazumi -> source.rule.userAgent.ifBlank { AnimeNet.DEFAULT_UA }
-        is Source.Animeko -> source.rule.videoUserAgent
-            .ifBlank { source.rule.searchUserAgent }
-            .ifBlank { AnimeNet.DEFAULT_UA }
+        is Source.Animeko -> {
+            // Animeko 6.4.1：播放器 UA 先用搜索配置的 userAgent，再退回旧 addHeadersToVideo.userAgent，
+            // 都为空时用 VideoHeaders 默认的桌面 Chrome 58。
+            source.rule.searchUserAgent
+                .ifBlank { source.rule.videoUserAgent }
+                .ifBlank { source.rule.api?.userAgentOrNull.orEmpty() }
+                .ifBlank { AnimeNet.ANIMEKO_VIDEO_UA }
+        }
     }
 
     /**
@@ -389,7 +426,7 @@ class AnimeSourceActivity : BaseActivity() {
      * 两路都失败返回 null，不影响播放。
      */
     private fun tryFetchDanmaku(source: Source, episode: KazumiEpisode): String? {
-        val epNum = parseEpisodeNumber(episode.title)
+        val epNum = episodeNumber(episode)
         val fromDandan = tryDandanDanmaku(epNum)
         if (fromDandan != null) return fromDandan
         return tryBilibiliDanmaku(epNum)
@@ -433,6 +470,9 @@ class AnimeSourceActivity : BaseActivity() {
         return m.groupValues[1].toIntOrNull() ?: 0
     }
 
+    private fun episodeNumber(episode: KazumiEpisode): Int =
+        episode.sort.takeIf { it > 0 } ?: parseEpisodeNumber(episode.title)
+
     override fun onBackPressed() {
         if (autoPlay) {
             autoCancelled = true
@@ -450,7 +490,7 @@ class AnimeSourceActivity : BaseActivity() {
                     showRules()
                 } else {
                     mode = Mode.RESULTS
-                    setTip("「${source.name}」搜到 ${results.size} 个结果")
+                    setTip(getString(R.string.anime_source_results_tip, source.name, results.size))
                     replaceRows(results.map { item ->
                         Row(item.title, item.url) { loadEpisodes(source, item) }
                     })

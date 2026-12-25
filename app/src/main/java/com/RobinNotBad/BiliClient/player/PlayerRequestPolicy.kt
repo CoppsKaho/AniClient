@@ -51,6 +51,8 @@ object PlayerRequestPolicy {
      * @param cookies 已登录 Cookie；未登录/为空时不带该头
      * @param thirdPartyReferer 第三方片源规则给的 Referer（Intent extra `third_party_referer`）
      * @param thirdPartyUserAgent 第三方片源规则给的 UA（Intent extra `third_party_user_agent`）
+     * @param thirdPartyHeaders 第三方片源规则给的其它请求头（Intent extra `third_party_headers`，JSON 对象字符串）。
+     *   只对第三方片源生效，不会合并进 B 站请求；同名时覆盖 Referer / UA。
      */
     @JvmStatic
     fun buildHeaders(
@@ -59,13 +61,23 @@ object PlayerRequestPolicy {
         secure: Boolean,
         cookies: String?,
         thirdPartyReferer: String?,
-        thirdPartyUserAgent: String?
+        thirdPartyUserAgent: String?,
+        thirdPartyHeaders: Map<String, String>? = null
     ): HashMap<String, String> {
         val headers = HashMap<String, String>()
         if (thirdParty) {
             // 第三方片的 Referer/UA 只按片源规则给；缺了就不带，绝不退回 B 站 Referer/Cookie。
             thirdPartyReferer?.takeIf { it.isNotBlank() }?.let { headers["Referer"] = it }
             thirdPartyUserAgent?.takeIf { it.isNotBlank() }?.let { headers["User-Agent"] = it }
+            if (thirdPartyHeaders != null) {
+                for ((name, value) in thirdPartyHeaders) {
+                    val key = name.trim()
+                    if (key.isEmpty() || value.isBlank()) continue
+                    // 控制字符会破坏请求头，直接丢弃
+                    if (value.any { it < ' ' || it == '\u007f' }) continue
+                    headers[key] = value
+                }
+            }
             return headers
         }
         headers["Referer"] = BILIBILI_REFERER

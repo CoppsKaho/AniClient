@@ -4272,22 +4272,22 @@
     <string name="anime_home_failed_toast">排行榜加载失败</string>
     <string name="anime_follow_empty">还没有追番。用「搜索」找番剧，进详情页点「追番」。</string>
     <string name="anime_follow_count">我的追番（%1$d）</string>
-    <string name="anime_rules_entry_desc">导入、查看和删除 Kazumi 规则与 Animeko 数据源</string>
+    <string name="anime_rules_entry_desc">导入、查看和删除 Kazumi 规则与 Animeko 数据源（已内置官方订阅 25 个源）</string>
     <string name="anime_search_empty">没有搜到番剧，换个关键词试试</string>
     <string name="anime_search_failed">搜索失败</string>
     <string name="anime_source_no_rules">还没有番剧源，先到「番剧源管理」导入 Kazumi 规则或 Animeko 数据源</string>
     <string name="anime_source_empty">这个源没有搜到该番剧</string>
     <string name="anime_episode_empty">这个源没有解析到剧集</string>
-    <string name="anime_rule_import_hint">粘贴 Kazumi 规则或 Animeko 数据源 JSON（支持订阅整包）</string>
+    <string name="anime_rule_import_hint">粘贴 Kazumi 规则或 Animeko 数据源 JSON（支持订阅整包，web-selector 与 json-api）</string>
     <string name="anime_sub_refresh_action">更新订阅</string>
     <string name="anime_sub_refreshing">正在更新 %1$d 个订阅…</string>
-    <string name="anime_sub_refresh_none">还没有订阅源。用「从网络导入」导入 Animeko 订阅链接后会自动保存为订阅，之后可在这里更新。</string>
+    <string name="anime_sub_refresh_none">还没有订阅记录。内置官方订阅会在首次进入时自动登记；也可以用「从网络导入」添加 Animeko 订阅链接。</string>
     <string name="anime_sub_refresh_ok">已更新 %1$d 个订阅</string>
     <string name="anime_sub_refresh_partial">更新了 %1$d 个订阅，另有失败：%2$s</string>
     <string name="anime_sub_refresh_failed">订阅更新失败：%1$s</string>
     <string name="anime_sub_registered">已保存订阅，之后会自动更新（%1$s）</string>
     <string name="anime_rule_import_action">导入</string>
-    <string name="anime_rule_empty">暂无番剧源规则</string>
+    <string name="anime_rule_empty">暂无番剧源规则（首次进入会自动装入内置的 Animeko 源）</string>
     <string name="anime_rule_import_ok">已导入 %1$d 条规则</string>
     <string name="anime_rule_import_fail">导入失败：%1$s</string>
     <string name="anime_follow_doing">在看</string>
@@ -4349,4 +4349,13 @@
     <string name="anime_comment_failed">吐槽加载失败：%1$s</string>
     <string name="anime_comment_count">共 %1$d 条吐槽</string>
     <string name="anime_comment_need_network">打不开 bgm.tv（可能需要联网工具/代理）</string>
-</resources>
+    <string name="anime_rule_downloading">正在下载规则…</string>
+    <string name="anime_rule_status">共 %1$d 个番剧源（Kazumi %2$d · Animeko %3$d）</string>
+    <string name="anime_rule_subs_info">订阅 %1$d 个（更新于 %2$s）</string>
+    <string name="anime_rule_status_delete_hint">，长按可删除</string>
+    <string name="anime_rule_priority">优先级 %1$d</string>
+    <string name="anime_source_deprecated">已废弃 · %1$s</string>
+    <string name="anime_source_rules_tip">共 %1$d 个番剧源，选择一个检索「%2$s」</string>
+    <string name="anime_source_results_tip">「%1$s」搜到 %2$d 个结果</string>
+    <string name="anime_source_episodes_tip">共 %1$d 集，点击播放</string>
+                </resources>

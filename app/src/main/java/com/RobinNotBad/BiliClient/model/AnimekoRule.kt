@@ -65,11 +65,26 @@ data class AnimekoRule(
     val videoCookies: String,
     /** 是否为「新版请求式」配置（暂不支持，导入时跳过）。 */
     val unsupported: Boolean = false,
+    /** 源类型：`web-selector` / `json-api`。 */
+    val factoryId: String = "web-selector",
+    /** json-api 源的请求配置；web-selector 为 null。 */
+    val api: AnimekoApiConfig? = null,
+    /** 搜索关键词是否去特殊字符 / 删标记词（Animeko `searchRemoveSpecial`）。 */
+    val searchRemoveSpecial: Boolean = true,
+    /** 搜索关键词是否只取第一个词（Animeko `searchUseOnlyFirstWord`）。 */
+    val searchUseOnlyFirstWord: Boolean = true,
+    /** 最多使用几个标题/别名搜索（Animeko `searchUseSubjectNamesCount`）。 */
+    val searchUseSubjectNamesCount: Int = 1,
+    /** 线路名匹配正则（Animeko `matchChannelName`，命名组 `ch`）。 */
+    val matchChannelName: String = "",
+    /** 请求节流间隔（毫秒）。 */
+    val requestInterval: Long = 0L,
 ) {
     /** 采集请求要带的头。 */
     val headers: Map<String, String>
         get() = buildMap {
-            if (searchUserAgent.isNotBlank()) put("User-Agent", searchUserAgent)
+            val ua = searchUserAgent.ifBlank { api?.userAgent.orEmpty() }
+            if (ua.isNotBlank()) put("User-Agent", ua)
             putAll(searchHeaders)
         }
 
@@ -92,14 +107,14 @@ data class AnimekoRule(
             val factoryId = source.optString("factoryId", "")
             val args = source.optJSONObject("arguments") ?: return null
             val searchConfig = args.optJSONObject("searchConfig") ?: return null
+            if (factoryId == "json-api") return fromJsonApi(source, args, searchConfig)
             if (factoryId != "web-selector") return null
+            // web-selector 请求式配置（search/subject 三段式）：当前也未实现。
+            if (searchConfig.has("search") && searchConfig.has("subject")) return null
 
             val subjectFormat = searchConfig.optString("subjectFormatId", "a")
             val channelFormat = searchConfig.optString("channelFormatId", "")
 
-            // 新版请求式配置（search/subject/play 三段式）：字段完全不同，本轮不解析。
-            if (searchConfig.has("search") && searchConfig.has("subject")) return null
-            // json-api 源的搜索配置里没有 searchUrl，拼不出请求。
             val searchUrl = searchConfig.optString("searchUrl", "")
             if (searchUrl.isBlank()) return null
 
@@ -115,7 +130,11 @@ data class AnimekoRule(
 
             val jsonNames = subjectJson?.optString("selectNames", "").orEmpty()
             val jsonLinks = subjectJson?.optString("selectLinks", "").orEmpty()
-            val linkTemplate = subjectJson?.optString("linkTemplate", "").orEmpty()
+            val linkTemplate = when (subjectFormat) {
+                "json-path-indexed" -> subjectJson?.optString("linkTemplate", "").orEmpty()
+                "indexed" -> subjectIndexed?.optString("linkTemplate", "").orEmpty()
+                else -> subjectA?.optString("linkTemplate", "").orEmpty()
+            }
 
             // 关键选择器一个都没有 → 不可能搜到结果，直接判为不可用。
             if (selectNames.isBlank() && selectLists.isBlank() && jsonLinks.isBlank()) return null
@@ -124,6 +143,13 @@ data class AnimekoRule(
             val headers = HashMap<String, String>()
             if (headersObj != null) {
                 for (key in headersObj.keys()) headers[key] = headersObj.optString(key, "")
+            }
+            // 新订阅把关键词/匹配开关放在 autoMatch 里，旧订阅放在 searchConfig 顶层
+            val autoMatch = searchConfig.optJSONObject("autoMatch")
+            fun flag(key: String, default: Boolean): Boolean = when {
+                autoMatch != null && autoMatch.has(key) -> autoMatch.optBoolean(key, default)
+                searchConfig.has(key) -> searchConfig.optBoolean(key, default)
+                else -> default
             }
 
             val matchVideo = searchConfig.optJSONObject("matchVideo")
@@ -161,6 +187,16 @@ data class AnimekoRule(
                 videoCookies = matchVideo?.optString("cookies", "").orEmpty(),
                 // json-path 源只有 search 配置里能取：names/links 都为空时这个源没法用
                 unsupported = subjectFormat == "json-path-indexed" && (jsonNames.isBlank() || jsonLinks.isBlank()),
+                factoryId = factoryId,
+                searchRemoveSpecial = flag("searchRemoveSpecial", true),
+                searchUseOnlyFirstWord = flag("searchUseOnlyFirstWord", true),
+                searchUseSubjectNamesCount = (if (autoMatch != null && autoMatch.has("searchUseSubjectNamesCount")) {
+                    autoMatch.optInt("searchUseSubjectNamesCount", 1)
+                } else if (searchConfig.has("searchUseSubjectNamesCount")) {
+                    searchConfig.optInt("searchUseSubjectNamesCount", 1)
+                } else 1).coerceAtLeast(1),
+                matchChannelName = channelFlattened?.optString("matchChannelName", "").orEmpty(),
+                requestInterval = searchConfig.optLong("requestInterval", 0L),
             ).let {
                 if (it.subjectFormat == "json-path-indexed") {
                     // json-path-indexed 的字段单独存在，复用 indexed 的两个槽位
@@ -171,6 +207,61 @@ data class AnimekoRule(
                     )
                 } else it
             }
+        }
+
+        /**
+         * 解析 `json-api` 源。搜索/条目/播放三段都必须带请求地址与关键 JSONPath，
+         * 否则视为配置不完整（与 Animeko 的 `isValid` 一致）。
+         */
+        private fun fromJsonApi(
+            source: JSONObject,
+            args: JSONObject,
+            searchConfig: JSONObject,
+        ): AnimekoRule? {
+            val api = AnimekoApiConfig.fromJson(searchConfig) ?: return null
+            val autoMatch = searchConfig.optJSONObject("autoMatch")
+            fun flag(key: String, default: Boolean): Boolean {
+                if (autoMatch != null && autoMatch.has(key)) return autoMatch.optBoolean(key, default)
+                if (searchConfig.has(key)) return searchConfig.optBoolean(key, default)
+                return default
+            }
+            return AnimekoRule(
+                name = args.optString("name", "").ifBlank { source.optString("id", "") },
+                description = args.optString("description", ""),
+                tier = args.optInt("tier", 4),
+                baseUrl = api.baseUrl.ifBlank { originOf(api.search.request.url) },
+                searchUrl = "",
+                subjectFormat = "",
+                selectNames = "",
+                selectLinks = "",
+                selectLists = "",
+                linkTemplate = "",
+                searchUserAgent = api.userAgent,
+                searchHeaders = emptyMap(),
+                channelFormat = api.subject.channelFormatId,
+                selectChannelNames = api.subject.selectChannelName,
+                selectEpisodeLists = "",
+                selectEpisodesFromList = "",
+                selectEpisodeLinksFromList = "",
+                selectEpisodes = "",
+                selectEpisodeLinks = "",
+                matchEpisodeSortFromName = api.subject.episodes.matchEpisodeSortFromName,
+                matchVideoUrl = "",
+                videoReferer = api.play.referer,
+                videoUserAgent = api.userAgent,
+                videoCookies = "",
+                factoryId = "json-api",
+                api = api,
+                searchRemoveSpecial = flag("searchRemoveSpecial", true),
+                searchUseOnlyFirstWord = flag("searchUseOnlyFirstWord", true),
+                searchUseSubjectNamesCount = (if (autoMatch != null && autoMatch.has("searchUseSubjectNamesCount")) {
+                    autoMatch.optInt("searchUseSubjectNamesCount", 1)
+                } else if (searchConfig.has("searchUseSubjectNamesCount")) {
+                    searchConfig.optInt("searchUseSubjectNamesCount", 1)
+                } else 1).coerceAtLeast(1),
+                matchChannelName = "",
+                requestInterval = api.requestInterval,
+            )
         }
 
         /** 从订阅文本里解析出全部可用源。 */

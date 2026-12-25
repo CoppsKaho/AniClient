@@ -88,6 +88,8 @@ data class KazumiSearchItem(
 data class KazumiEpisode(
     val title: String,
     val url: String,
+    /** json-api 源解析出的集号（0 = 未解析）；网页源一律 0，由标题里抽集号。 */
+    val sort: Int = 0,
 )
 
 /** 一条线路（若干集）。 */

@@ -126,4 +126,29 @@ class PlayerRequestPolicyTest {
         // 私有功能把 B 站直链当片源传进来时（aid/cid 为 0），不能凭空把 Referer 换成第三方规则里的值
         assertFalse(PlayerRequestPolicy.isThirdPartySource(false, 0L, 0L, uposUrlHost))
     }
+
+    @Test
+    fun `第三方片源可带额外请求头且不泄B站Cookie`() {
+        val headers = PlayerRequestPolicy.buildHeaders(
+            thirdParty = true,
+            bilibiliHost = false,
+            secure = true,
+            cookies = "SESSDATA=secret",
+            thirdPartyReferer = "https://stream.test/",
+            thirdPartyUserAgent = "UA-1",
+            thirdPartyHeaders = mapOf("X-Quality" to "1080", "Referer" to "https://override.test/", "Bad" to "a\nb"),
+        )
+        assertEquals("https://override.test/", headers["Referer"])
+        assertEquals("UA-1", headers["User-Agent"])
+        assertEquals("1080", headers["X-Quality"])
+        assertNull(headers["Cookie"])
+        assertNull(headers["Bad"])
+        // 非第三方片源时这些额外头不生效
+        val bili = PlayerRequestPolicy.buildHeaders(
+            thirdParty = false, bilibiliHost = true, secure = true, cookies = "SESSDATA=secret",
+            thirdPartyReferer = null, thirdPartyUserAgent = null,
+            thirdPartyHeaders = mapOf("X-Quality" to "1080"),
+        )
+        assertNull(bili["X-Quality"])
+    }
 }

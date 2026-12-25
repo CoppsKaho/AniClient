@@ -18,6 +18,12 @@
 
 ## 1. 当前版本状态
 
+- **26.12.26 AniClient 公开发布准备（用户需求，提交至公开 fork `CoppsKaho/AniClient`）**：
+  - **命名与包名**：应用名 `AniClient`，applicationId `com.CoppsKaho.AniClient`（namespace/R 类保持 `com.RobinNotBad.BiliClient` 不变），使用独立 JKS 签名（经 Secrets 注入）；与原版及 RE:哔哩终端 可共存安装。
+  - **版本**：`versionName = beta1216`、`versionCode = 1216`；`UpdateChannel.channelOfTag` 与 `UpdateRelease.deriveVersionCode` 支持 `betaN` tag；`UpdateManager` 更新源改为仅查 `https://api.github.com/repos/CoppsKaho/AniClient/releases`；`build-release.yml` 支持 `beta*` tag 并移除上游 Gitee 直链/中转同步、artifact 上传失败改为 continue-on-error。
+  - **公开版合规**：关闭首次自动预装 Animeko 25 源的逻辑，改为「番剧源管理」页提供「填入官方订阅链接」按钮，由用户手动点击导入；L2 验收单已同步改为手动导入流程。
+  - **README**：`readme.md` 重写为以手表/低性能/低安卓版本（最低 Android 4.4 API 19、OkHttp 3.12.13 兼容、多 ABI、圆屏与小屏交互、设备举例）为主卖点，如实写明第三方源不预装与已知限制。
+
 - **26.12.26 Animeko 数据源按 6.4.1 对齐并内置官方订阅（用户需求，L0 本地 JVM 部分通过 / 待 GitHub CI 与真机）**：
   - **照搬行为**：`web-selector` 关键词改走 Animeko `MediaListFilters.removeSpecials`（删剧场版等标记词、`Re：` 掩码保留、满 2 个非特殊字符后替换特殊字符）并默认只取首词；默认请求 UA 改为 Animeko 的 Ktor 浏览器 UA、按搜索格式发 `Accept`；`a` 格式优先取 `title` 属性、`indexed` 支持 `linkTemplate`（只作用于搜索结果，不作用于选集链接）、线路名支持 `matchChannelName` 命名组 `ch`、`selectEpisodeLinksFromList` 按下标取链接、集号正则无 `ep` 组时按 Animeko 取整段匹配文本并对电影/分辨率特判置 1。
   - **新增 `json-api`**：新增 `AnimekoApiConfig` + `AnimekoApiEngine` + `AnimekoTemplate`，支持 GET/POST、换行式 `headers`、三种变量转义与 URL 反解、`strict JSON` 请求体校验、`grouped`/`no-channel`/`declared` 线路、`typeMapping` 与 `play` 阶段直链提取（`fallbackToFirstCandidate`、视频头仅含播放器所需 UA/Referer/videoHeaders，不把接口密钥发给 CDN）。`json-api` 播放绕过 `VideoSniffer` 直接交给播放器；`PlayerRequestPolicy` 支持 `third_party_headers` 且仍不把 B 站 Cookie 发给第三方。

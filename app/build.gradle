@@ -13,25 +13,19 @@ plugins {
 //   ./gradlew :app:assembleRelease -Pseq=1                 → 26.11.14.1 / 26111401
 //   ./gradlew :app:assembleRelease -Pchannel=beta -Pseq=2  → 26.11.14-beta.2 / 26111412
 //   ./gradlew :app:assembleRelease -Pchannel=exp  -Pseq=1  → 26.11.14-exp.1 / 26111421
-def appVersionDate = "26.12.09"
-def appChannel = (project.findProperty('channel') ?: 'stable').toString().trim()
-def appChannelCode = [stable: 0, beta: 1, exp: 2][appChannel]
-def appSeq = (project.findProperty('seq') ?: (appChannel == 'stable' ? '0' : '1')).toString().trim().toInteger()
+// AniClient fork 当前使用自定义 beta 版本号：versionName = beta1216，versionCode = 1216。
+// 后续递增直接把 ANIME_VERSION_NAME / ANIME_VERSION_CODE 或 -PversionName / -PversionCode 覆盖即可。
+def appVersionDate = "26.12.26"
+def appChannel = (project.findProperty('channel') ?: 'beta').toString().trim()
+def appChannelCode = [stable: 0, beta: 1, exp: 2][appChannel] ?: 1
+def appSeq = (project.findProperty('seq') ?: '1').toString().trim().toInteger()
+def customVersionName = (project.findProperty('versionName') ?: System.getenv('ANIME_VERSION_NAME') ?: 'beta1216').toString().trim()
+def customVersionCodeProp = (project.findProperty('versionCode') ?: System.getenv('ANIME_VERSION_CODE') ?: '').toString().trim()
 
-if (!(appVersionDate ==~ /\d{2}\.\d{2}\.\d{2}/)) {
-    throw new GradleException("appVersionDate 必须是 YY.MM.DD，当前是：${appVersionDate}")
-}
-if (appChannelCode == null) {
-    throw new GradleException("-Pchannel 只能是 stable / beta / exp，收到：${appChannel}")
-}
-if (appSeq < 0 || appSeq > 9) {
-    throw new GradleException("-Pseq 必须是 0~9（同日同渠道最多 10 次），收到：${appSeq}")
-}
-if (appChannel != 'stable' && appSeq < 1) {
-    throw new GradleException("beta / exp 通道的 -Pseq 从 1 开始（0 只留给稳定版）")
-}
-
-def appVersionCode = appVersionDate.replaceAll('\\.', '').toInteger() * 100 + appChannelCode * 10 + appSeq
+def appVersionCode = customVersionCodeProp ? customVersionCodeProp.toInteger()
+        : (customVersionName ==~ /beta\d+/
+            ? customVersionName.substring(4).toInteger()
+            : appVersionDate.replaceAll('\\.', '').toInteger() * 100 + appChannelCode * 10 + appSeq)
 
 // ── 诊断全量日志（仅 Debug 包）──────────────────────────────────────────────
 // 26.11.23 新增：安卓 5 缓存页崩溃没有 Java 栈，需要一份「崩溃前就在持续落盘」的全量日志。
@@ -39,9 +33,7 @@ def appVersionCode = appVersionDate.replaceAll('\\.', '').toInteger() * 100 + ap
 // 效果：BuildConfig.DIAG_FULL_LOG=true，versionName 追加 -DIAG；仅 debug 分支会置 true，
 //       release 分支恒为 false，正式包完全不受影响（见 buildTypes.debug）。
 def diagFullLog = (project.findProperty('diagLog') ?: 'false').toString().trim().equalsIgnoreCase('true')
-def appVersionName = appVersionDate + (appChannel == 'stable'
-        ? (appSeq > 0 ? ".${appSeq}" : "")
-        : "-${appChannel}.${appSeq}")
+def appVersionName = customVersionName
 
 // ── 可选私有功能源码（不入库）──────────────────────────────────────────────
 // 私有功能的源码/资源/清单放在仓库根目录的 private/ 下，已被 .gitignore 排除，永不进公开仓库。
@@ -77,7 +69,7 @@ android {
     }
 
     defaultConfig {
-        applicationId "com.RobinNotBad.BiliClient"
+        applicationId "com.CoppsKaho.AniClient"
         // 26.11.23 恢复 Android 4.4（API 19）：OkHttp 已降到 3.12.13，没有 4.x 那条
         // 「okhttp3.internal.platform.AndroidPlatform.<clinit> 在 SDK_INT < 21 时主动 throw
         // IllegalStateException，随后所有 OkHttp 调用 NoClassDefFoundError」（issue #35）的死路。
@@ -171,7 +163,7 @@ android {
 
     buildTypes {
         release {
-            buildConfigField "boolean", "BETA", String.valueOf(appChannel != 'stable')
+            buildConfigField "boolean", "BETA", "true"
             buildConfigField "String", "UPDATE_CHANNEL", "\"${appChannel}\""
             buildConfigField "String", "VERSION_NAME_BASE", "\"${appVersionDate}\""
             buildConfigField "boolean", "LOG_DEBUG", "false"
@@ -196,7 +188,7 @@ android {
             crunchPngs false
         }
         debug {
-            buildConfigField "boolean", "BETA", String.valueOf(appChannel != 'stable')
+            buildConfigField "boolean", "BETA", "true"
             buildConfigField "String", "UPDATE_CHANNEL", "\"${appChannel}\""
             buildConfigField "String", "VERSION_NAME_BASE", "\"${appVersionDate}\""
             // 26.11.19 起 debug 与正式版用**同一份签名**：真机上 debug 包才能直接覆盖已装的正式版

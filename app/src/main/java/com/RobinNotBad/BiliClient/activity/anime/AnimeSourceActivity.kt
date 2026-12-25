@@ -23,7 +23,6 @@ import com.RobinNotBad.BiliClient.model.KazumiEpisode
 import com.RobinNotBad.BiliClient.model.KazumiRoad
 import com.RobinNotBad.BiliClient.model.KazumiRule
 import com.RobinNotBad.BiliClient.model.KazumiSearchItem
-import com.RobinNotBad.BiliClient.util.AnimekoDefaultSources
 import com.RobinNotBad.BiliClient.util.AnimekoRuleStore
 import com.RobinNotBad.BiliClient.util.AnimekoSubscriptionRefresher
 import com.RobinNotBad.BiliClient.util.AnimekoSubscriptionStore
@@ -106,7 +105,6 @@ class AnimeSourceActivity : BaseActivity() {
             recycler.layoutManager = LinearLayoutManager(this)
             adapter = RowAdapter(rows)
             recycler.adapter = adapter
-            AnimekoDefaultSources.ensureInstalled(this)
             reloadSources()
             if (autoPlay && targetEpisode > 0) {
                 startAutoPlay()

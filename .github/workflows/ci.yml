@@ -165,6 +165,7 @@ jobs:
       # 单测失败时也要把报告传上来，否则只能看到一行 FAILED
       - name: 上传单测报告
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: unit-test-report
@@ -172,6 +173,7 @@ jobs:
           if-no-files-found: warn
 
       - name: 上传 Debug APK
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: debug-apks

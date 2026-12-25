@@ -43,6 +43,7 @@ jobs:
         run: ./gradlew :app:assembleStandardDebug -PabiSplits=false --no-configuration-cache --no-parallel --max-workers=2 --stacktrace
 
       - name: 上传 APK
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: anime-apk

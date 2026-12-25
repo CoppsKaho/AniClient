@@ -60,6 +60,8 @@ object UpdateChannel {
     fun channelOfTag(tag: String?): String {
         val cleaned = tag.orEmpty().trim()
         if (cleaned.isEmpty()) return ""
+        // AniClient 自定义内测 tag：beta1216（纯数字后缀）
+        if (Regex("""^beta\d+$""", RegexOption.IGNORE_CASE).matches(cleaned)) return BETA
         if (!cleaned.contains('-')) return STABLE
         val suffix = cleaned.substringAfter('-').trim().lowercase()
         return when {

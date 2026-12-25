@@ -617,7 +617,7 @@ public class FileUtil {
     private static String legacyMediaDir() {
         String packageName = BiliTerminal.context != null
                 ? BiliTerminal.context.getPackageName()
-                : "com.RobinNotBad.BiliClient";
+                : "com.CoppsKaho.AniClient";
         return Environment.getExternalStorageDirectory() + "/Android/media/" + packageName + "/";
     }
 

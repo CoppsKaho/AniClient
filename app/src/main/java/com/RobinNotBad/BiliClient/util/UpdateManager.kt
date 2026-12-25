@@ -283,9 +283,7 @@ private const val BETA_TEXT_MAX_BYTES = 2L * 1024 * 1024
     }
 
     /**
-     * 更新检查的来源，按顺序尝试，**前一个失败才用后一个**：
-     * 1. Gitee 发行版（首发渠道，国内直连快）；
-     * 2. GitHub 发行版（兜底）。
+     * 更新检查的来源（AniClient fork 只检查本仓库 GitHub Releases，避免串到上游 RE:哔哩终端）：
      *
      * 两者都是公开仓库，读 release **不需要 token**。
      * 注意：这里不再读 123pan 上单独部署的 config.json —— 版本信息以发行版本身为准，
@@ -296,8 +294,7 @@ private const val BETA_TEXT_MAX_BYTES = 2L * 1024 * 1024
      * - 测试版 / 实验版走 `/releases?per_page=N`，自己按 tag 后缀过滤后取 `versionCode` 最大的一条。
      */
     private val releaseApis = listOf(
-        "Gitee" to "https://gitee.com/api/v5/repos/zisekongling/bili-terminal-re/releases",
-        "GitHub" to "https://api.github.com/repos/zisekongling/BiliTerminal-RE/releases"
+        "GitHub" to "https://api.github.com/repos/CoppsKaho/AniClient/releases"
     )
 
     /**

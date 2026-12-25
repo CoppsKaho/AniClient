@@ -57,6 +57,8 @@ object UpdateRelease {
      */
     fun deriveVersionCode(tag: String?): Int {
         val cleaned = tag.orEmpty().trim().removePrefix("v").removePrefix("V")
+        val betaMatch = Regex("""^beta(\d+)$""", RegexOption.IGNORE_CASE).find(cleaned)
+        if (betaMatch != null) return betaMatch.groupValues[1].toIntOrNull() ?: 0
         val parts = cleaned.split('.')
         if (parts.size < 3) return 0
         val nums = parts.take(3).map { it.trim().toIntOrNull() ?: return 0 }

@@ -62,6 +62,7 @@ on:
       - '[0-9][0-9].[0-9][0-9].[0-9][0-9].[0-9]*'
       - '[0-9][0-9].[0-9][0-9].[0-9][0-9]-beta.*'
       - '[0-9][0-9].[0-9][0-9].[0-9][0-9]-exp.*'
+      - 'beta*'
 
 # 需要创建 Git tag / Release，授予 contents 写权限
 permissions:
@@ -161,13 +162,23 @@ jobs:
             exit 1
           fi
 
-          if [ -z "${TAG:-}" ]; then
-            # 手工 build_only：按 Gradle 的默认值（stable / 序号 0）构建，同样回报出来
-            channel=stable
-            seq=0
-            version_name="$version_date"
-            version_code=$((10#${version_date//./} * 100))
-            echo "::notice::未指定 tag（手工 build_only 构建），按稳定版 ${version_name}(${version_code}) 构建"
+          if [[ "${TAG:-}" =~ ^beta([0-9]+)$ ]]; then
+            # AniClient 自定义内测 tag（如 beta1216）：versionName=beta1216，versionCode=1216，走 beta 通道（预发布）
+            seq="${BASH_REMATCH[1]}"
+            if [ "$seq" -lt 1 ]; then
+              echo "::error::beta 序号必须从 1 开始"
+              exit 1
+            fi
+            channel=beta
+            version_name="$TAG"
+            version_code="$seq"
+          elif [ -z "${TAG:-}" ]; then
+            # 手工 build_only：按 Gradle 默认值（beta1216）构建
+            channel=beta
+            seq=1
+            version_name="beta1216"
+            version_code=1216
+            echo "::notice::未指定 tag，按 $version_name($version_code) 构建"
           else
             # 1) tag 形态：YY.MM.DD / YY.MM.DD.N / YY.MM.DD-beta.N / YY.MM.DD-exp.N
             re='^([0-9]{2})\.([0-9]{2})\.([0-9]{2})(\.([0-9]+))?(-(beta|exp)\.([0-9]+))?$'
@@ -493,7 +504,14 @@ jobs:
           # 2026-11-18 两次卡死在 compileStandardReleaseKotlin 都发生在这条开着配置缓存的老路径上。
           # 同时显式 --no-parallel --max-workers=2：两个 flavor 的 Kotlin 编译并行会挤在同一个
           # kotlin daemon 里抢内存（ci.yml 同一处注释），26.12.07 发版就是在这里 OOM 失败。
-          ./gradlew :app:assembleRelease -Pchannel="$channel" -Pseq="$seq" \
+          extra_args=()
+          if [ -n "${TARGET_TAG:-}" ]; then
+            extra_args+=(-PversionName="$TARGET_TAG")
+          fi
+          if [ "$channel" = "beta" ] && [[ "${TARGET_TAG:-}" =~ ^beta([0-9]+)$ ]]; then
+            extra_args+=(-PversionCode="${BASH_REMATCH[1]}")
+          fi
+          ./gradlew :app:assembleRelease -Pchannel="$channel" -Pseq="$seq" "${extra_args[@]}" \
             --no-configuration-cache --no-parallel --max-workers=2 --stacktrace --console=plain
 
       # 崩溃堆栈解混淆（R8 retrace）需要「这一版、这个 flavor、这个构建变体」的 mapping。
@@ -638,6 +656,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: 上传 APK 到 artifact
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: release-apks
@@ -765,39 +784,6 @@ jobs:
 
       # 发行版直链清单。两个源的 URL 都是可预测的（{源}/releases/download/{tag}/{文件名}），
       # 所以**不必等 Gitee 同步完成**（中转是异步的），两份都列出来：GitHub 立即可用，Gitee 稍后可用。
-      - name: 生成发行版直链清单
-        if: env.BUILD_ONLY != 'true' && steps.tag.outputs.tag != ''
-        shell: bash
-        env:
-          TAG: ${{ steps.tag.outputs.tag }}
-          NAME: ${{ steps.tag.outputs.name }}
-        run: |
-          out=app/build/outputs/apk/release/release-links.txt
-          {
-            echo "# ${NAME} 发行版直链"
-            echo
-            echo "tag：${TAG}"
-            echo
-            echo "## Gitee（由中转服务异步同步，发布后稍等片刻）"
-            echo
-            for f in app/build/outputs/apk/release/*.apk app/build/outputs/apk/release/md5sums.txt; do
-              [ -f "$f" ] || continue
-              n=$(basename "$f")
-              echo "- ${n}"
-              echo "  https://gitee.com/zisekongling/bili-terminal-re/releases/download/${TAG}/${n}"
-            done
-            echo
-            echo "## GitHub（立即可用，客户端兜底源）"
-            echo
-            for f in app/build/outputs/apk/release/*.apk app/build/outputs/apk/release/md5sums.txt; do
-              [ -f "$f" ] || continue
-              n=$(basename "$f")
-              echo "- ${n}"
-              echo "  https://github.com/zisekongling/BiliTerminal-RE/releases/download/${TAG}/${n}"
-            done
-          } > "$out"
-          cat "$out"
-
       # 给**老客户端**的一次性 config.json（渠道迁移用）：
       # 26.10.02 及更早的客户端只认 123pan 上那份 config.json，不认识"读发行版"的新机制。
       # 这里按老格式产出一份，downloadUrl 指向 **Gitee 的 32 位包**（老客户端多装在 32 位手表上，
@@ -842,8 +828,6 @@ jobs:
           files: |
             app/build/outputs/apk/release/*.apk
             app/build/outputs/apk/release/md5sums.txt
-            app/build/outputs/apk/release/release-links.txt
-            app/build/outputs/apk/release/config.json
           target_commitish: main
           draft: true
           # 三通道（docs/version-channels.md §4）：只有稳定版是正式 Release，beta / exp 一律
@@ -874,7 +858,7 @@ jobs:
       #    早了会拿到不完整/不存在的附件。签名与请求体必须是**同一份字节**，
       #    所以请求体用 printf 落盘再 --data-binary 发送（echo 会多一个换行导致 401）。
       - name: Notify relay (GitHub -> Gitee 中转)
-        if: success() && env.BUILD_ONLY != 'true' && steps.tag.outputs.tag != ''
+        if: false
         shell: bash
         env:
           # 中转地址与共享密钥都走仓库 Secret，不写进代码库（提示里也不要回显）

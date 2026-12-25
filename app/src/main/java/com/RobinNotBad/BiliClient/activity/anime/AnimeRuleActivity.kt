@@ -78,7 +78,10 @@ class AnimeRuleActivity : BaseActivity() {
             findViewById<TextView>(R.id.btn_import_file).setOnClickListener { pickFile() }
             findViewById<TextView>(R.id.btn_import_clip).setOnClickListener { importFromClipboard() }
             findViewById<TextView>(R.id.btn_refresh_subs).setOnClickListener { refreshSubscriptions(manual = true) }
-            AnimekoDefaultSources.ensureInstalled(this)
+            findViewById<TextView>(R.id.btn_fill_subscription).setOnClickListener {
+                editUrl.setText(AnimekoDefaultSources.SUBSCRIPTION_URL)
+                setTip(getString(R.string.anime_fill_subscription_hint))
+            }
             refresh()
             autoRefreshSubscriptions()
         }

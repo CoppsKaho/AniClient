@@ -180,6 +180,21 @@
                         android:textSize="@dimen/text_body" />
                 </LinearLayout>
 
+                <!-- 公开版默认不预装源：一键填入 Animeko 官方订阅地址，由用户手动点导入 -->
+                <TextView
+                    android:id="@+id/btn_fill_subscription"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/background_searchhistory"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingVertical="8dp"
+                    android:text="@string/anime_fill_subscription_action"
+                    android:textColor="?attr/colorAccent"
+                    android:textSize="@dimen/text_body" />
+
                 <!-- ④ 订阅更新（Animeko 订阅源手动刷新；打开页面时也会自动更新过期订阅） -->
                 <LinearLayout
                     android:layout_width="match_parent"
